@@ -128,6 +128,15 @@ class StereoCombiner(Component):
     ).tag(config=True)
 
     def __init__(self, *args, **kwargs):
+        if not self.has_trait("property") and "property" in kwargs:
+            requested_property = kwargs.pop("property")
+
+            if requested_property != self.property:
+                raise TraitError(
+                    f"{type(self).__name__} only supports "
+                    f"{self.property}, got {requested_property}"
+                )
+
         super().__init__(*args, **kwargs)
 
         self.quality_query = StereoQualityQuery(parent=self)
@@ -262,7 +271,7 @@ class StereoMeanCombiner(StereoCombiner):
         if self.property not in self.supported:
             raise NotImplementedError(
                 f"Combination of {self.property} not implemented in "
-                "{self.__class__.__name__}."
+                f"{self.__class__.__name__}."
             )
 
     def _combine_energy(self, event):
