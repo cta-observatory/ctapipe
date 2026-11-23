@@ -19,6 +19,7 @@ from ctapipe.containers import (
     SubarrayPointingContainer,
     TelescopeDL1Container,
     TelescopeDL2Container,
+    TelescopePointingContainer,
 )
 from ctapipe.coordinates import TelescopeFrame
 from ctapipe.core.traits import TraitError
@@ -445,7 +446,7 @@ def _make_disp_event(event_dict, prefix="dummy"):
 
     for i, tel_id in enumerate(event_dict["tel_id"]):
         tel_event = event.tel[tel_id]
-        tel_event.dl1.parameters = ImageParametersContainer(
+        parameters = ImageParametersContainer(
             hillas=HillasParametersContainer(
                 intensity=event_dict["hillas_intensity"][i],
                 fov_lon=event_dict["hillas_fov_lon"][i],
@@ -459,6 +460,7 @@ def _make_disp_event(event_dict, prefix="dummy"):
                 intensity_width_2=event_dict["leakage_intensity_width_2"][i]
             ),
         )
+        tel_event.dl1 = TelescopeDL1Container(parameters=parameters)
 
         tel_event.dl2 = TelescopeDL2Container(
             disp={
@@ -476,9 +478,10 @@ def _make_disp_event(event_dict, prefix="dummy"):
             },
         )
 
-        pointing = tel_event.monitoring.pointing
-        pointing.azimuth = 0 * u.deg
-        pointing.altitude = 70 * u.deg
+        tel_event.monitoring.pointing = TelescopePointingContainer(
+            azimuth=0 * u.deg,
+            altitude=70 * u.deg,
+        )
 
     event.monitoring.pointing = SubarrayPointingContainer(
         azimuth=0 * u.deg,
@@ -657,22 +660,44 @@ def test_predict_disp_combiner_divergent_pointing():
     assert u.isclose(stereo["disp_az"].quantity[0], source_position.az)
 
 
-def test_disp_combiner_single_event_disp_parameter():
+def test_disp_combiner_without_telescope_dl2():
     event = SubarrayEventContainer()
-    event.tel[1].dl2 = TelescopeDL2Container(
-        geometry={
-            "dummy": ReconstructedGeometryContainer(
-                is_valid=True,
-            )
-        },
-    )
+    event.tel[1].dl1 = TelescopeDL1Container()
 
-    disp_combiner = StereoDispCombiner(
-        prefix="dummy",
-    )
+    StereoDispCombiner(prefix="dummy")(event)
+
+    geometry = event.dl2.geometry["dummy"]
+    assert not geometry.is_valid
+    assert len(geometry.telescopes) == 0
+
+
+def test_disp_combiner_single_event_disp_parameter():
+    _, _, event_data = _make_divergent_disp_data()
+    event = _make_disp_event(event_data)
+    del event.tel[1].dl2.disp["dummy"]
 
     with pytest.raises(RuntimeError, match="No valid DISP reconstruction parameter"):
-        disp_combiner(event)
+        StereoDispCombiner(prefix="dummy")(event)
+
+
+def test_disp_combiner_without_dl1():
+    _, _, event_data = _make_divergent_disp_data()
+    event = _make_disp_event(event_data)
+    event.tel[1].dl1 = None
+
+    with pytest.raises(ValueError, match="No dl1 parameters available for telescope 1"):
+        StereoDispCombiner(prefix="dummy")(event)
+
+
+def test_disp_combiner_without_telescope_pointing():
+    _, _, event_data = _make_divergent_disp_data()
+    event = _make_disp_event(event_data)
+    event.tel[1].monitoring.pointing = None
+
+    with pytest.raises(
+        ValueError, match="No telescope pointing available for telescope 1"
+    ):
+        StereoDispCombiner(prefix="dummy")(event)
 
 
 def test_disp_combiner_single_event_min_ang_diff():

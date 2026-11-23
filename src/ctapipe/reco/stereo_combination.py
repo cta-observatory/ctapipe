@@ -721,9 +721,8 @@ class StereoDispCombiner(StereoCombiner):
         Perform DISP-based stereo direction reconstruction for a single subarray
         event.
 
-        This is the entry point used for event-wise processing and stores the
-        resulting stereo geometry inside ``event.dl2`` under the
-        configured prefix.
+        Store the resulting stereo geometry in ``event.dl2.geometry`` under the
+        configured prefix. Create the subarray DL2 container if needed.
         """
 
         ids, hillas_psis, fov_lon_values, fov_lat_values, weights = (
@@ -762,6 +761,9 @@ class StereoDispCombiner(StereoCombiner):
             else:
                 alt = az = u.Quantity(np.nan, u.deg)
 
+        if event.dl2 is None:
+            event.dl2 = SubarrayDL2Container()
+
         event.dl2.geometry[self.prefix] = ReconstructedGeometryContainer(
             alt=alt,
             az=az,
@@ -791,17 +793,33 @@ class StereoDispCombiner(StereoCombiner):
 
         for tel_id, tel_event in event.tel.items():
             dl2 = tel_event.dl2
-            if not dl2.geometry[self.prefix].is_valid:
+            if dl2 is None:
                 continue
 
-            if tel_event.dl1.parameters is None:
-                raise ValueError("No dl1 parameters available")
+            geometry = dl2.geometry.get(self.prefix)
+            if geometry is None or not geometry.is_valid:
+                continue
 
-            disp_reco = dl2.disp.get(self.prefix)
+            if tel_event.dl1 is None or tel_event.dl1.parameters is None:
+                raise ValueError(f"No dl1 parameters available for telescope {tel_id}")
+
             dl1 = tel_event.dl1.parameters
             weight = self._calculate_weights(dl1)
             if not all(self.quality_query(parameters=dl1)):
                 continue
+
+            disp_reco = dl2.disp.get(self.prefix)
+            if disp_reco is None:
+                raise RuntimeError(
+                    f"No valid DISP reconstruction parameter for telescope {tel_id} "
+                    f"with prefix {self.prefix!r}"
+                )
+
+            pointing = tel_event.monitoring.pointing
+            if pointing is None:
+                raise ValueError(
+                    f"No telescope pointing available for telescope {tel_id}"
+                )
 
             ids[n_valid] = tel_id
             hillas_fov_lons[n_valid] = dl1.hillas.fov_lon.to_value(u.deg)
@@ -810,7 +828,6 @@ class StereoDispCombiner(StereoCombiner):
             disps[n_valid] = disp_reco.parameter.to_value(u.deg)
             weights[n_valid] = weight
 
-            pointing = tel_event.monitoring.pointing
             tel_pointing_alts[n_valid] = pointing.altitude.to_value(u.rad)
             tel_pointing_azs[n_valid] = pointing.azimuth.to_value(u.rad)
             n_valid += 1
