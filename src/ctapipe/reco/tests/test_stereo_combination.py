@@ -2,7 +2,7 @@ import astropy.units as u
 import numpy as np
 import pytest
 from astropy.coordinates import AltAz, SkyCoord
-from astropy.table import Table
+from astropy.table import QTable, Table
 from numpy.testing import assert_allclose, assert_array_equal
 
 from ctapipe.containers import (
@@ -118,6 +118,15 @@ def mono_table():
             "telescope_pointing_azimuth": 10 * [0] * u.deg,
         }
     )
+
+
+@pytest.fixture
+def disp_table_with_zero_weights(mono_table):
+    table = mono_table.copy()
+    table["hillas_intensity"] += 100
+    table["disp_tel_is_valid"][3:5] = True
+    table["leakage_intensity_width_2"][[2, 3, 4, 8, 9]] = 1
+    return table
 
 
 @pytest.mark.parametrize(
@@ -555,6 +564,31 @@ def test_disp_combiner_single_event(weights):
         assert u.isclose(event.dl2.geometry["dummy"].az, 0.05821327 * u.deg)
 
 
+@pytest.mark.parametrize(
+    ("rows", "tel_ids"),
+    [(slice(0, 3), [1]), (slice(3, 5), []), (slice(6, 10), [1, 3])],
+)
+def test_disp_combiner_zero_weights(disp_table_with_zero_weights, rows, tel_ids):
+    table = disp_table_with_zero_weights[rows]
+    event = _make_disp_event(QTable(table), prefix="disp")
+    combiner = StereoDispCombiner(
+        prefix="disp", weights="containment-weighted-intensity"
+    )
+
+    combiner(event)
+
+    stereo = event.dl2.geometry["disp"]
+    assert stereo.is_valid == bool(tel_ids)
+    assert_array_equal(stereo.telescopes, tel_ids)
+    if tel_ids:
+        expected = combiner.predict_table(table[np.isin(table["tel_id"], tel_ids)])
+        assert u.isclose(stereo.alt, expected["disp_alt"].quantity[0])
+        assert u.isclose(stereo.az, expected["disp_az"].quantity[0])
+    else:
+        assert np.isnan(stereo.alt)
+        assert np.isnan(stereo.az)
+
+
 def test_disp_combiner_single_telescope_uses_mono_geometry():
     event_dict = {
         "tel_id": [1],
@@ -874,6 +908,25 @@ def test_predict_disp_combiner(mono_table):
     assert_array_equal(tel_ids[1], [])
     assert_array_equal(tel_ids[2], [1])
     assert_array_equal(tel_ids[3], [1, 3, 4, 5])
+
+
+@pytest.mark.parametrize("n_best_tels", [None, 3])
+def test_predict_disp_combiner_zero_weights(disp_table_with_zero_weights, n_best_tels):
+    combiner = StereoDispCombiner(
+        prefix="disp", weights="containment-weighted-intensity", n_best_tels=n_best_tels
+    )
+    table = disp_table_with_zero_weights
+
+    stereo = combiner.predict_table(table)
+
+    assert_array_equal(stereo["disp_is_valid"], [True, False, True, True])
+    for tel_ids, expected in zip(stereo["disp_telescopes"], ([1], [], [1], [1, 3])):
+        assert_array_equal(tel_ids, expected)
+
+    expected = combiner.predict_table(table[[0, 5, 6, 7]])
+    for name in ("disp_alt", "disp_az"):
+        assert np.isnan(stereo[name][1])
+        assert_allclose(stereo[name][[0, 2, 3]], expected[name])
 
 
 def test_predict_disp_combiner_n_best_tels(mono_table):

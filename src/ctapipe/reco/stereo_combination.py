@@ -583,8 +583,10 @@ class StereoDispCombiner(StereoCombiner):
 
     0. **Pre-selection of valid telescopes (per subarray event)**
        The set of telescopes participating in the stereo reconstruction is
-       optionally restricted before any combination step:
+       restricted before any combination step:
 
+       - Telescopes with zero weight are excluded. Events with no remaining
+         telescopes are marked invalid.
        - If ``n_best_tels`` is set, only the ``n_best_tels`` telescopes with
          the highest weights are kept per subarray event; all other telescopes
          are excluded from further processing.
@@ -781,6 +783,10 @@ class StereoDispCombiner(StereoCombiner):
             if not self._passes_quality_cuts(dl1):
                 continue
 
+            # Drop zero weights before computing multiplicity and combinations.
+            if weight == 0:
+                continue
+
             disp_reco = dl2.disp.get(self.prefix)
             if disp_reco is None:
                 raise RuntimeError(
@@ -951,8 +957,18 @@ class StereoDispCombiner(StereoCombiner):
         idx = get_subarray_index(mono_predictions)
         n_array_events = len(idx.obs_id)
 
+        valid_weights = (
+            np.asarray(self._calculate_weights(mono_predictions[valid]))
+            if np.any(valid)
+            else np.empty(0)
+        )
+        weights = np.zeros(len(valid), dtype=valid_weights.dtype)
+        weights[valid] = valid_weights
+        # Drop zero weights before grouping telescopes into combinations.
+        valid &= weights != 0
+
         valid = self._apply_n_best_tels_cut(
-            mono_predictions=mono_predictions,
+            weights=weights[valid],
             valid=valid,
             tel_to_array_indices=idx.subarray_event_index,
         )
@@ -966,6 +982,7 @@ class StereoDispCombiner(StereoCombiner):
             tel_to_array_indices=idx.subarray_event_index,
             n_array_events=n_array_events,
             prefix_tel=prefix_tel,
+            weights=weights[valid],
             fov_lon_values=fov_lon_values[valid],
             fov_lat_values=fov_lat_values[valid],
             hillas_psis=hillas_psis[valid],
@@ -1004,14 +1021,13 @@ class StereoDispCombiner(StereoCombiner):
     def _apply_n_best_tels_cut(
         self,
         *,
-        mono_predictions: Table,
+        weights: np.ndarray,
         valid: np.ndarray,
         tel_to_array_indices: np.ndarray,
     ) -> np.ndarray:
         if self.n_best_tels is None:
             return valid
 
-        weights = self._calculate_weights(mono_predictions[valid])
         valid_idx = np.flatnonzero(valid)
         valid_tel_to_array_indices = tel_to_array_indices[valid]
 
@@ -1022,7 +1038,7 @@ class StereoDispCombiner(StereoCombiner):
         # from highest to lowest weight. np.lexsort uses the last key as the
         # primary key, hence the array-event index comes last. For example,
         # event indices [0, 0, 1] with weights [3, 8, 5] produce order [1, 0, 2].
-        order = np.lexsort((-np.asarray(weights), valid_tel_to_array_indices))
+        order = np.lexsort((-weights, valid_tel_to_array_indices))
 
         # Locate the start of each array event in the grouped telescope rows.
         starts = np.empty(valid_tel_to_array_indices.size, dtype=bool)
@@ -1061,6 +1077,7 @@ class StereoDispCombiner(StereoCombiner):
         tel_to_array_indices: np.ndarray,
         n_array_events: int,
         prefix_tel: str,
+        weights: np.ndarray,
         fov_lon_values: np.ndarray,
         fov_lat_values: np.ndarray,
         hillas_psis: u.Quantity,
@@ -1071,7 +1088,6 @@ class StereoDispCombiner(StereoCombiner):
             )
             return nan, nan, valid.copy()
 
-        weights = self._calculate_weights(mono_predictions[valid])
         valid_idx = get_subarray_index(mono_predictions[valid])
         valid_multiplicity = valid_idx.multiplicity
         fov_lon_combs_mean = np.full(len(valid_multiplicity), np.nan)
