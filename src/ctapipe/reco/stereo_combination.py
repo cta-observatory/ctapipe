@@ -141,6 +141,12 @@ class StereoCombiner(Component):
 
         self.quality_query = StereoQualityQuery(parent=self)
 
+    def _passes_quality_cuts(self, parameters: ImageParametersContainer) -> bool:
+        # Backwards compatibility for saved combiners that predate quality_query.
+        if not hasattr(self, "quality_query"):
+            self.quality_query = StereoQualityQuery(parent=self)
+        return all(self.quality_query(parameters=parameters))
+
     def _calculate_weights(self, data):
         if data is None and self.weights != "none":
             raise ValueError("No parameters for weighting available")
@@ -276,12 +282,8 @@ class StereoMeanCombiner(StereoCombiner):
             if not mono.is_valid:
                 continue
 
-            dl1_params = (
-                None if tel_event.dl1 is None else tel_event.dl1.parameters
-            )
-            if dl1_params is not None and not all(
-                self.quality_query(parameters=dl1_params)
-            ):
+            dl1_params = None if tel_event.dl1 is None else tel_event.dl1.parameters
+            if dl1_params is not None and not self._passes_quality_cuts(dl1_params):
                 continue
 
             values.append(mono.energy.to_value(u.TeV))
@@ -325,12 +327,8 @@ class StereoMeanCombiner(StereoCombiner):
             if not mono.is_valid:
                 continue
 
-            dl1_params = (
-                None if tel_event.dl1 is None else tel_event.dl1.parameters
-            )
-            if dl1_params is not None and not all(
-                self.quality_query(parameters=dl1_params)
-            ):
+            dl1_params = None if tel_event.dl1 is None else tel_event.dl1.parameters
+            if dl1_params is not None and not self._passes_quality_cuts(dl1_params):
                 continue
 
             values.append(mono.prediction)
@@ -360,12 +358,8 @@ class StereoMeanCombiner(StereoCombiner):
             if not mono.is_valid:
                 continue
 
-            dl1_params = (
-                None if tel_event.dl1 is None else tel_event.dl1.parameters
-            )
-            if dl1_params is not None and not all(
-                self.quality_query(parameters=dl1_params)
-            ):
+            dl1_params = None if tel_event.dl1 is None else tel_event.dl1.parameters
+            if dl1_params is not None and not self._passes_quality_cuts(dl1_params):
                 continue
 
             alt_values.append(mono.alt)
@@ -784,7 +778,7 @@ class StereoDispCombiner(StereoCombiner):
 
             dl1 = tel_event.dl1.parameters
             weight = self._calculate_weights(dl1)
-            if not all(self.quality_query(parameters=dl1)):
+            if not self._passes_quality_cuts(dl1):
                 continue
 
             disp_reco = dl2.disp.get(self.prefix)
