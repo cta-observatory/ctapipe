@@ -35,7 +35,7 @@ from ..containers import (
 )
 from .disp import get_tel_pointing
 from .preprocessing import telescope_to_horizontal
-from .reconstructor import StereoQualityQuery
+from .reconstructor import StereoQualityQuery, StereoTableQualityQuery
 from .telescope_event_handling import (
     calc_combs_min_distances,
     calc_fov_lon_lat,
@@ -88,7 +88,7 @@ class StereoCombiner(Component):
     required for combining the chosen :class:`~ctapipe.reco.ReconstructionProperty`.
     """
 
-    classes = [StereoQualityQuery]
+    classes = [StereoQualityQuery, StereoTableQualityQuery]
 
     weights = CaselessStrEnum(
         [
@@ -141,12 +141,25 @@ class StereoCombiner(Component):
             )
 
         self.quality_query = StereoQualityQuery(parent=self)
+        self.table_quality_query = StereoTableQualityQuery(parent=self)
 
     def _passes_quality_cuts(self, parameters: ImageParametersContainer) -> bool:
         # Backwards compatibility for saved combiners that predate quality_query.
         if not hasattr(self, "quality_query"):
             self.quality_query = StereoQualityQuery(parent=self)
         return all(self.quality_query(parameters=parameters))
+
+    def _get_table_valid_mask(self, mono_predictions: Table) -> np.ndarray:
+        # Backwards compatibility for saved combiners without a table query.
+        if not hasattr(self, "table_quality_query"):
+            self.table_quality_query = StereoTableQualityQuery(parent=self)
+
+        valid = np.array(mono_predictions[f"{self.prefix}_tel_is_valid"], copy=True)
+        if np.any(valid):
+            valid[valid] = self.table_quality_query.get_table_mask(
+                mono_predictions[valid]
+            )
+        return valid
 
     def _calculate_weights(self, data):
         if data is None and self.weights != "none":
@@ -238,6 +251,10 @@ class StereoCombiner(Component):
         mono_predictions : astropy.table.Table
             Table containing one row per telescope-event and the
             DL2 output corresponding to the configured reconstruction property.
+            Include the DL1 columns referenced by ``StereoTableQualityQuery``.
+            By default these are ``hillas_intensity``, ``hillas_width`` and
+            ``morphology_n_pixels``. Set its ``quality_criteria`` to an empty
+            list to combine preselected mono predictions without further cuts.
 
         Returns
         -------
@@ -432,7 +449,7 @@ class StereoMeanCombiner(StereoCombiner):
         """
 
         prefix = f"{self.prefix}_tel"
-        valid = mono_predictions[f"{prefix}_is_valid"]
+        valid = self._get_table_valid_mask(mono_predictions)
 
         idx = get_subarray_index(mono_predictions)
         n_array_events = len(idx.obs_id)
@@ -914,8 +931,8 @@ class StereoDispCombiner(StereoCombiner):
         """
         prefix_tel = f"{self.prefix}_tel"
 
-        valid = mono_predictions[f"{prefix_tel}_is_valid"].copy()
         self._require_disp_column(mono_predictions, prefix_tel)
+        valid = self._get_table_valid_mask(mono_predictions)
 
         # Returns the FoV coordinates in deg as a ndarray
         fov_lon_values, fov_lat_values = calc_fov_lon_lat(

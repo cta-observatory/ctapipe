@@ -4,6 +4,7 @@ import pytest
 from astropy.coordinates import AltAz, SkyCoord
 from astropy.table import QTable, Table
 from numpy.testing import assert_allclose, assert_array_equal
+from traitlets.config import Config
 
 from ctapipe.containers import (
     DispContainer,
@@ -38,8 +39,9 @@ def mono_table():
             "obs_id": [1, 1, 1, 1, 1, 2, 2, 2, 2, 2],
             "event_id": [1, 1, 1, 2, 2, 1, 2, 2, 2, 2],
             "tel_id": [1, 2, 3, 5, 7, 1, 1, 3, 4, 5],
-            "hillas_intensity": [1, 2, 0, 1, 5, 9, 10, 20, 1, 2],
+            "hillas_intensity": [100, 200, 100, 100, 500, 900, 1000, 2000, 100, 200],
             "hillas_width": [0.1, 0.2, 0.1, 0.1, 0.2, 0.1, 0.1, 0.2, 0.1, 0.2] * u.deg,
+            "morphology_n_pixels": [10] * 10,
             "hillas_length": 3
             * ([0.1, 0.2, 0.1, 0.1, 0.2, 0.1, 0.1, 0.2, 0.1, 0.2] * u.deg),
             "leakage_intensity_width_2": [
@@ -123,7 +125,6 @@ def mono_table():
 @pytest.fixture
 def disp_table_with_zero_weights(mono_table):
     table = mono_table.copy()
-    table["hillas_intensity"] += 100
     table["disp_tel_is_valid"][3:5] = True
     table["leakage_intensity_width_2"][[2, 3, 4, 8, 9]] = 1
     return table
@@ -159,12 +160,12 @@ def test_predict_mean_energy(weights, mono_table):
     if weights == "intensity":
         assert_allclose(
             stereo["dummy_energy"].quantity,
-            [7, 0.5, np.nan, 5.90909091] * u.TeV,
+            [6.25, 0.5, np.nan, 5.90909091] * u.TeV,
             atol=1e-7,
         )
         assert_allclose(
             stereo["dummy_energy_uncert"].quantity,
-            [4.242641, 0, np.nan, 3.869959] * u.TeV,
+            [3.89711432, 0, np.nan, 3.869959] * u.TeV,
             atol=1e-7,
         )
     elif weights == "none":
@@ -201,16 +202,28 @@ def test_calculate_weights_without_dl1_parameters():
 
 @pytest.mark.parametrize(
     "weights, expected",
-    [("none", [5, 0.5, np.nan, 3.625]), ("intensity", [7, 0.5, np.nan, 5.90909091])],
+    [("none", [5, 0.5, np.nan, 3.625]), ("intensity", [6.25, 0.5, np.nan, 5.90909091])],
 )
 def test_predict_mean_energy_without_unused_parameters(mono_table, weights, expected):
     table = mono_table.copy()
-    table.remove_columns(["hillas_width", "hillas_length", "leakage_intensity_width_2"])
+    table.remove_columns(
+        [
+            "hillas_width",
+            "hillas_length",
+            "leakage_intensity_width_2",
+            "morphology_n_pixels",
+        ]
+    )
     if weights == "none":
         table.remove_column("hillas_intensity")
 
+    config = Config()
+    config.StereoMeanCombiner.StereoTableQualityQuery.quality_criteria = []
     combine = StereoMeanCombiner(
-        prefix="dummy", property=ReconstructionProperty.ENERGY, weights=weights
+        prefix="dummy",
+        property=ReconstructionProperty.ENERGY,
+        weights=weights,
+        config=config,
     )
     stereo = combine.predict_table(table)
     assert_allclose(stereo["dummy_energy"].quantity, expected * u.TeV)
@@ -499,6 +512,42 @@ def _make_disp_event(event_dict, prefix="dummy"):
     return event
 
 
+@pytest.mark.parametrize("combiner_cls", [StereoMeanCombiner, StereoDispCombiner])
+@pytest.mark.parametrize(
+    ("threshold", "expected_tel_ids"), [(None, [3, 4, 5]), (100, [4, 5])]
+)
+def test_stereo_quality_cuts_match_between_event_and_table(
+    combiner_cls, threshold, expected_tel_ids, mono_table
+):
+    table = mono_table[-4:].copy()
+    table["hillas_intensity"] = [50, 100, 200, 300]
+    event = _make_disp_event(QTable(table), prefix="disp")
+
+    config = Config()
+    if threshold is not None:
+        config.StereoCombiner.StereoQualityQuery.quality_criteria = [
+            ("Intensity", f"parameters.hillas.intensity > {threshold}")
+        ]
+        config.StereoCombiner.StereoTableQualityQuery.quality_criteria = [
+            ("Intensity", f"hillas_intensity > {threshold}")
+        ]
+    combiner = combiner_cls(
+        prefix="disp", property=ReconstructionProperty.GEOMETRY, config=config
+    )
+
+    combiner(event)
+    stereo = combiner.predict_table(table)
+
+    event_geometry = event.dl2.geometry["disp"]
+    assert event_geometry.is_valid
+    assert stereo["disp_is_valid"][0]
+    assert_array_equal(event_geometry.telescopes, expected_tel_ids)
+    assert_array_equal(stereo["disp_telescopes"][0], expected_tel_ids)
+    assert u.isclose(event_geometry.alt, stereo["disp_alt"].quantity[0])
+    assert u.isclose(event_geometry.az, stereo["disp_az"].quantity[0])
+    assert np.all(table["disp_tel_is_valid"])
+
+
 def test_disp_combiner_trait_validation():
     assert StereoDispCombiner().property is ReconstructionProperty.GEOMETRY
 
@@ -681,6 +730,7 @@ def test_predict_disp_combiner_divergent_pointing():
             "obs_id": [1, 1],
             "event_id": [1, 1],
             **event_data,
+            "morphology_n_pixels": [10, 10],
             "subarray_pointing_lat": [70, 70] * u.deg,
             "subarray_pointing_lon": [0, 0] * u.deg,
             "telescope_pointing_altitude": u.Quantity(
