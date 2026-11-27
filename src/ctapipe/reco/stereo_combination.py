@@ -33,6 +33,7 @@ from ..containers import (
     SubarrayDL2Container,
     SubarrayEventContainer,
 )
+from .disp import get_tel_pointing
 from .preprocessing import telescope_to_horizontal
 from .reconstructor import StereoQualityQuery
 from .telescope_event_handling import (
@@ -924,12 +925,7 @@ class StereoDispCombiner(StereoCombiner):
             mono_predictions[f"{prefix_tel}_parameter"].quantity.to_value(u.deg),
         )
 
-        tel_pointing_alt = mono_predictions["telescope_pointing_altitude"].quantity[
-            :, None
-        ]
-        tel_pointing_az = mono_predictions["telescope_pointing_azimuth"].quantity[
-            :, None
-        ]
+        tel_pointing_alt, tel_pointing_az = get_tel_pointing(mono_predictions)
         subarray_pointing_alt = mono_predictions["subarray_pointing_lat"].quantity[
             :, None
         ]
@@ -938,8 +934,8 @@ class StereoDispCombiner(StereoCombiner):
         ]
 
         fov_lon_values, fov_lat_values = self._transform_to_nominal(
-            tel_pointing_alt,
-            tel_pointing_az,
+            tel_pointing_alt[:, None],
+            tel_pointing_az[:, None],
             subarray_pointing_alt,
             subarray_pointing_az,
             fov_lon_values,
