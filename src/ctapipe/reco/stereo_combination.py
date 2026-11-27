@@ -9,7 +9,7 @@ from astropy.coordinates import (
     SphericalRepresentation,
 )
 from astropy.table import Table
-from traitlets import UseEnum, validate
+from traitlets import UseEnum, default, validate
 
 from ctapipe.containers import ImageParametersContainer
 from ctapipe.coordinates import NominalFrame, TelescopeFrame
@@ -127,17 +127,17 @@ class StereoCombiner(Component):
         ),
     ).tag(config=True)
 
+    #: Reconstruction properties supported by the combiner subclass.
+    supported_properties: tuple[ReconstructionProperty, ...] = ()
+
     def __init__(self, *args, **kwargs):
-        if not self.has_trait("property") and "property" in kwargs:
-            requested_property = kwargs.pop("property")
-
-            if requested_property != self.property:
-                raise TraitError(
-                    f"{type(self).__name__} only supports "
-                    f"{self.property}, got {requested_property}"
-                )
-
         super().__init__(*args, **kwargs)
+
+        if self.property not in self.supported_properties:
+            raise NotImplementedError(
+                f"Combination of {self.property} not implemented in "
+                f"{type(self).__name__}."
+            )
 
         self.quality_query = StereoQualityQuery(parent=self)
 
@@ -255,24 +255,16 @@ class StereoMeanCombiner(StereoCombiner):
     See :class:`StereoCombiner` for a description of the general interface.
     """
 
+    supported_properties = (
+        ReconstructionProperty.ENERGY,
+        ReconstructionProperty.GEOMETRY,
+        ReconstructionProperty.PARTICLE_TYPE,
+    )
+
     log_target = Bool(
         False,
         help="If true, calculate exp(mean(log(values))).",
     ).tag(config=True)
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-        self.supported = {
-            ReconstructionProperty.ENERGY,
-            ReconstructionProperty.GEOMETRY,
-            ReconstructionProperty.PARTICLE_TYPE,
-        }
-        if self.property not in self.supported:
-            raise NotImplementedError(
-                f"Combination of {self.property} not implemented in "
-                f"{self.__class__.__name__}."
-            )
 
     def _combine_energy(self, event):
         ids = []
@@ -423,20 +415,14 @@ class StereoMeanCombiner(StereoCombiner):
         if event.dl2 is None:
             event.dl2 = SubarrayDL2Container()
 
-        properties = [
-            self.property & itm
-            for itm in self.supported
-            if self.property & itm in ReconstructionProperty
-        ]
-        for prop in properties:
-            if prop is ReconstructionProperty.ENERGY:
-                self._combine_energy(event)
+        if self.property is ReconstructionProperty.ENERGY:
+            self._combine_energy(event)
 
-            elif prop is ReconstructionProperty.PARTICLE_TYPE:
-                self._combine_classification(event)
+        elif self.property is ReconstructionProperty.PARTICLE_TYPE:
+            self._combine_classification(event)
 
-            elif prop is ReconstructionProperty.GEOMETRY:
-                self._combine_altaz(event)
+        elif self.property is ReconstructionProperty.GEOMETRY:
+            self._combine_altaz(event)
 
     def predict_table(self, mono_predictions: Table) -> Table:
         """
@@ -656,6 +642,8 @@ class StereoDispCombiner(StereoCombiner):
       processing time.
     """
 
+    supported_properties = (ReconstructionProperty.GEOMETRY,)
+
     n_tel_combinations = Integer(
         default_value=2,
         min=2,
@@ -691,7 +679,9 @@ class StereoDispCombiner(StereoCombiner):
         ),
     ).tag(config=True)
 
-    property = ReconstructionProperty.GEOMETRY
+    @default("property")
+    def _default_property(self):
+        return ReconstructionProperty.GEOMETRY
 
     @validate("min_ang_diff")
     def _validate_min_ang_diff(self, proposal):
@@ -709,12 +699,6 @@ class StereoDispCombiner(StereoCombiner):
             )
         if self.n_best_tels is not None and self.weights == "none":
             raise TraitError("weights must not be 'none' when n_best_tels is set.")
-
-        self.supported = ReconstructionProperty.GEOMETRY
-        if self.property not in self.supported:
-            raise NotImplementedError(
-                f"Combination of {self.property} not implemented in {self.__class__.__name__}"
-            )
 
     def __call__(self, event: SubarrayEventContainer) -> None:
         """

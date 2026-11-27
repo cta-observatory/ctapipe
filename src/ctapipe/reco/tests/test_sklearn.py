@@ -8,7 +8,7 @@ from traitlets.config import Config
 
 from ctapipe.containers import CoordinateFrameType
 from ctapipe.core import Component
-from ctapipe.reco import EnergyRegressor, ParticleClassifier
+from ctapipe.reco import EnergyRegressor, ParticleClassifier, StereoDispCombiner
 from ctapipe.reco.reconstructor import ReconstructionProperty
 from ctapipe.reco.sklearn import DispReconstructor
 
@@ -102,6 +102,20 @@ def test_model_init(example_subarray):
     assert isinstance(clf, RandomForestClassifier)
     assert clf.n_estimators == 20
     assert clf.max_depth == 15
+
+
+def test_disp_reconstructor_with_stereo_disp_combiner(example_subarray):
+    reconstructor = DispReconstructor(
+        example_subarray,
+        norm_cls="ExtraTreesRegressor",
+        sign_cls="ExtraTreesClassifier",
+        stereo_combiner_cls="StereoDispCombiner",
+    )
+
+    combiner = reconstructor.stereo_combiner
+    assert isinstance(combiner, StereoDispCombiner)
+    assert combiner.has_trait("property")
+    assert combiner.property is ReconstructionProperty.GEOMETRY
 
 
 @pytest.mark.parametrize("model_cls", ["LinearRegression", "RandomForestRegressor"])

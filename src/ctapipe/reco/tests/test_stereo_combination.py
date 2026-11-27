@@ -491,6 +491,11 @@ def _make_disp_event(event_dict, prefix="dummy"):
 
 
 def test_disp_combiner_trait_validation():
+    assert StereoDispCombiner().property is ReconstructionProperty.GEOMETRY
+
+    with pytest.raises(NotImplementedError, match="Combination of energy"):
+        StereoDispCombiner(property=ReconstructionProperty.ENERGY)
+
     with pytest.raises(TraitError):
         StereoDispCombiner(n_tel_combinations=1)
 
