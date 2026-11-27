@@ -9,7 +9,7 @@ from astropy.coordinates import (
     SphericalRepresentation,
 )
 from astropy.table import Table
-from traitlets import UseEnum, default, validate
+from traitlets import UseEnum, default
 
 from ctapipe.containers import ImageParametersContainer
 from ctapipe.coordinates import NominalFrame, TelescopeFrame
@@ -683,16 +683,11 @@ class StereoDispCombiner(StereoCombiner):
     def _default_property(self):
         return ReconstructionProperty.GEOMETRY
 
-    @validate("min_ang_diff")
-    def _validate_min_ang_diff(self, proposal):
-        min_ang_diff = proposal["value"]
-        if min_ang_diff is not None and min_ang_diff < 0 * u.deg:
-            raise TraitError("min_ang_diff must be non-negative")
-        return min_ang_diff
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        if self.min_ang_diff is not None and self.min_ang_diff < 0 * u.deg:
+            raise TraitError("min_ang_diff must be non-negative")
         if self.n_best_tels is not None and self.n_tel_combinations > self.n_best_tels:
             raise TraitError(
                 "n_tel_combinations must be less than or equal to n_best_tels."

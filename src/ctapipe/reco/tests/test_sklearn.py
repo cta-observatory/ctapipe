@@ -104,18 +104,29 @@ def test_model_init(example_subarray):
     assert clf.max_depth == 15
 
 
-def test_disp_reconstructor_with_stereo_disp_combiner(example_subarray):
+@pytest.mark.parametrize("min_ang_diff", [None, 1 * u.deg])
+def test_disp_reconstructor_with_stereo_disp_combiner(
+    subarray_prod5_paranal, tmp_path, min_ang_diff
+):
+    config = Config()
+    if min_ang_diff is not None:
+        config.StereoDispCombiner.min_ang_diff = min_ang_diff
+
     reconstructor = DispReconstructor(
-        example_subarray,
+        subarray_prod5_paranal,
         norm_cls="ExtraTreesRegressor",
         sign_cls="ExtraTreesClassifier",
         stereo_combiner_cls="StereoDispCombiner",
+        config=config,
     )
 
-    combiner = reconstructor.stereo_combiner
+    path = tmp_path / "disp.zip"
+    reconstructor.write(path)
+    combiner = DispReconstructor.read(path).stereo_combiner
     assert isinstance(combiner, StereoDispCombiner)
     assert combiner.has_trait("property")
     assert combiner.property is ReconstructionProperty.GEOMETRY
+    assert combiner.min_ang_diff == min_ang_diff
 
 
 @pytest.mark.parametrize("model_cls", ["LinearRegression", "RandomForestRegressor"])
