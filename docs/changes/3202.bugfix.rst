@@ -1,0 +1,2 @@
+Keep the simulated atmosphere density profile when merging files with
+``ctapipe-merge`` / ``HDF5Merger``.
