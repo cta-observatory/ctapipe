@@ -75,9 +75,9 @@ class StereoCombiner(Component):
     Two usage modes are supported:
 
     1. **Event-wise combination** via :meth:`__call__`
-       Operates directly on an :class:`~ctapipe.containers.ArrayEventContainer`
-       containing DL1 and DL2 mono predictions for a single event, and writes
-       the stereo-level result into ``event.dl2.stereo``.
+       Reads DL1 parameters and mono DL2 predictions from the telescope events
+       in a :class:`~ctapipe.containers.SubarrayEventContainer` and writes the
+       stereo prediction to the corresponding field in ``event.dl2``.
 
     2. **Table-wise combination** via :meth:`predict_table`
        Takes a table of DL2 mono predictions (one row per telescope-event)
@@ -231,10 +231,11 @@ class StereoCombiner(Component):
 
         Parameters
         ----------
-        event : ArrayEventContainer
+        event : `~ctapipe.containers.SubarrayEventContainer`
             Subarray event containing DL1 parameters and per-telescope DL2 predictions.
-            Implementations must write the combined stereo prediction into
-            ``event.dl2.stereo`` under the configured ``prefix``.
+            Implementations must store the stereo prediction under the configured
+            ``prefix`` in the corresponding field of ``event.dl2`` (``energy``,
+            ``geometry`` or ``particle_type``).
 
         Notes
         -----
