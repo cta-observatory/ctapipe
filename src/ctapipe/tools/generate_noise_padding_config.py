@@ -490,7 +490,7 @@ class GenerateNoisePaddingConfigTool(Tool):
                         ]
                     )
 
-                    # Compute the
+                    # Compute the NSB level
                     nsb_lvl[tel_id][chunk_id] = (
                         ped_var_pix_median / ped_sim_var_pix_median - 1
                     ) * ratio_sim_to_nsb_only
