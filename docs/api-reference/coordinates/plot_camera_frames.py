@@ -3,6 +3,8 @@ Plot the same event in two camera displays showing the
 different coordinate frames for camera coordinates.
 """
 
+import os
+
 import astropy.units as u
 import matplotlib.pyplot as plt
 
@@ -16,6 +18,9 @@ def main():
     _, axs = plt.subplots(1, 3, constrained_layout=True, figsize=(8, 3))
 
     model = Gaussian(0 * u.m, 0.1 * u.m, 0.3 * u.m, 0.05 * u.m, 25 * u.deg)
+
+    # Enable downloads from the ctapipe test data server.
+    os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
 
     subarray = SubarrayDescription.read("dataset://gamma_prod5.simtel.zst")
     cam = subarray.tel[5].camera.geometry

@@ -7,6 +7,8 @@ related to the array on the ground: ``ArrayDisplay``
 
 """
 
+import os
+
 import matplotlib.pyplot as plt
 import numpy as np
 from astropy import units as u
@@ -25,6 +27,9 @@ plt.rcParams["figure.figsize"] = (8, 6)
 
 ######################################################################
 tel_ids = list(range(1, 5)) + list(range(5, 20))  # just LSTs  + one set of MSTs
+
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
 
 subarray = SubarrayDescription.read(
     "dataset://gamma_20deg_0deg_run1___cta-prod5-lapalma_desert-2158m-LaPalma-dark_100evts.simtel.zst"

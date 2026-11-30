@@ -4,6 +4,8 @@ Convert camera images to pixels on a s square grid
 
 """
 
+import os
+
 import astropy.units as u
 import matplotlib.pyplot as plt
 
@@ -13,6 +15,9 @@ from ctapipe.visualization import CameraDisplay
 
 ######################################################################
 # get the subarray from an example file
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
+
 subarray = SubarrayDescription.read("dataset://gamma_prod5.simtel.zst")
 
 

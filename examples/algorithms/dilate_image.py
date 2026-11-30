@@ -8,6 +8,8 @@ by several neighbor pixels
 
 """
 
+import os
+
 import astropy.units as u
 
 # %matplotlib inline
@@ -19,6 +21,9 @@ from ctapipe.instrument import SubarrayDescription
 from ctapipe.visualization import CameraDisplay
 
 # Load a camera from an example file
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
+
 subarray = SubarrayDescription.read("dataset://gamma_prod5.simtel.zst")
 geom = subarray.tel[100].camera.geometry.transform_to(TelescopeFrame)
 
