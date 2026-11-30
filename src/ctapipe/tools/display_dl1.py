@@ -13,7 +13,6 @@ from ..exceptions import InputMissing, OptionalDependencyMissing
 from ..image.extractor import ImageExtractor
 from ..io import EventSource
 from ..io.datalevels import DataLevel
-from ..utils import get_dataset_path
 from ..visualization import CameraDisplay
 
 __all__ = ["ImagePlotter", "DisplayDL1Calib"]
@@ -188,9 +187,6 @@ class DisplayDL1Calib(Tool):
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.config.EventSource.input_url = get_dataset_path(
-            "gamma_test_large.simtel.gz"
-        )
         self.eventsource = None
         self.calibrator = None
         self.plotter = None
@@ -201,6 +197,8 @@ class DisplayDL1Calib(Tool):
         except InputMissing:
             self.log.critical(
                 "Specifying EventSource.input_url is required (via -i, --input or a config file)."
+                " To use an example file, you can run\n"
+                "  CTAPIPE_ENABLE_TEST_DATA_SERVER=1 ctapipe-display-dl1 --input dataset://gamma_prod5.simtel.zst"
             )
             self.exit(1)
 

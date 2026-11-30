@@ -37,9 +37,9 @@ def test_display_dl1(tmp_path, dl1_image_file, dl1_parameters_file):
     run_tool(
         DisplayDL1Calib(),
         argv=[
+            "--input=dataset://gamma_prod5.simtel.zst",
             "--max-events=1",
-            "--telescope=11",
-            "--SimTelEventSource.focal_length_choice=EQUIVALENT",
+            "--telescope=14",
         ],
         cwd=tmp_path,
         raises=True,
