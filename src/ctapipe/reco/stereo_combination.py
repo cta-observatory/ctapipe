@@ -200,14 +200,7 @@ class StereoCombiner(Component):
                 "leakage_intensity_width_2": data.leakage.intensity_width_2,
             }
         else:
-            parameters = {}
-            for name in required_parameters:
-                if name not in data.colnames:
-                    raise KeyError(
-                        f"Weighting scheme '{self.weights}' requires DL1 parameter "
-                        f"'{name}', but the corresponding column is missing."
-                    )
-                parameters[name] = data[name]
+            parameters = self._get_weighting_columns(data, required_parameters)
 
         for name in required_parameters:
             if not np.all(np.isfinite(parameters[name])):
@@ -228,6 +221,17 @@ class StereoCombiner(Component):
         elongation = 1 - width / length
         containment = 1 - parameters["leakage_intensity_width_2"]
         return (intensity * elongation) ** 2 * containment**4
+
+    def _get_weighting_columns(self, data: Table, required_parameters):
+        parameters = {}
+        for name in required_parameters:
+            if name not in data.colnames:
+                raise KeyError(
+                    f"Weighting scheme '{self.weights}' requires DL1 parameter "
+                    f"'{name}', but the corresponding column is missing."
+                )
+            parameters[name] = data[name]
+        return parameters
 
     @abstractmethod
     def __call__(self, event: SubarrayEventContainer) -> None:
@@ -797,18 +801,7 @@ class StereoDispCombiner(StereoCombiner):
             if weight == 0:
                 continue
 
-            disp_reco = dl2.disp.get(self.prefix)
-            if disp_reco is None:
-                raise RuntimeError(
-                    f"No valid DISP reconstruction parameter for telescope {tel_id} "
-                    f"with prefix {self.prefix!r}"
-                )
-
-            pointing = tel_event.monitoring.pointing
-            if pointing is None:
-                raise ValueError(
-                    f"No telescope pointing available for telescope {tel_id}"
-                )
+            disp_reco, pointing = self._get_disp_and_pointing(tel_id, tel_event, dl2)
 
             ids[n_valid] = tel_id
             hillas_fov_lons[n_valid] = dl1.hillas.fov_lon.to_value(u.deg)
@@ -864,6 +857,20 @@ class StereoDispCombiner(StereoCombiner):
         )
 
         return ids, hillas_psis, fov_lon_values, fov_lat_values, weights
+
+    def _get_disp_and_pointing(self, tel_id, tel_event, dl2):
+        disp_reco = dl2.disp.get(self.prefix)
+        if disp_reco is None:
+            raise RuntimeError(
+                f"No valid DISP reconstruction parameter for telescope {tel_id} "
+                f"with prefix {self.prefix!r}"
+            )
+
+        pointing = tel_event.monitoring.pointing
+        if pointing is None:
+            raise ValueError(f"No telescope pointing available for telescope {tel_id}")
+
+        return disp_reco, pointing
 
     def _compute_stereo_fov(
         self,
