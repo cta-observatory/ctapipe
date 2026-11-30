@@ -1,4 +1,4 @@
-"""Helper functions for array-event-wise aggregation of telescope events."""
+"""Group telescope events and combine predictions per subarray event."""
 
 from collections import namedtuple
 from functools import lru_cache
@@ -151,16 +151,16 @@ def weighted_mean_std_ufunc(
     weights=np.array([1]),
 ):
     """
-    Compute weighted mean and standard deviation per subarray  event.
+    Compute weighted mean and standard deviation per subarray event.
 
     Telescope-event values (``tel_values``) are grouped by subarray event using
-    ``indices`` (mapping each telescope-event row to an subarray-event index).
+    ``indices`` (mapping each telescope-event row to a subarray-event index).
     For each subarray event, the function computes the weighted mean and the
     weighted standard deviation over the corresponding telescope-event rows.
 
     Invalid telescope rows are excluded using ``valid_tel``. Subarray events
-    without any valid telescope contribution return ``NaN`` for both mean and
-    standard deviation.
+    with a nonpositive sum of weights return ``NaN`` for both mean and standard
+    deviation.
 
     Parameters
     ----------
@@ -241,6 +241,7 @@ def get_combinations(array_length: int, comb_size: int) -> np.ndarray:
     combs : np.ndarray
         Integer array of shape ``(n_combs, comb_size)`` containing all index
         combinations, where ``n_combs = binom(array_length, comb_size)``.
+        If ``comb_size`` exceeds ``array_length``, returns an empty 1D array.
     """
     return np.array(list(combinations(range(array_length), comb_size)))
 
@@ -286,10 +287,8 @@ def check_ang_diff(min_ang_diff, psi1, psi2):
     Returns
     -------
     keep : bool or np.ndarray
-        Boolean value or boolean array indicating whether the (axis-invariant)
-        angular separation is greater than or equal to ``min_ang_diff``.
-        ``True`` means the event should be kept; ``False`` means the axes are
-        too parallel.
+        Boolean value or boolean array. ``True`` indicates the axis separation
+        is at least ``min_ang_diff`` and the pair qualifies for combination.
     """
     ang_diff = np.abs(psi1 - psi2) % (180 * u.deg)
     ang_diff = np.minimum(ang_diff, 180 * u.deg - ang_diff)
@@ -302,9 +301,9 @@ def calc_combs_min_distances(index_tel_combs, fov_lon_values, fov_lat_values, we
 
     For each telescope combination (size ``k``), evaluate all ``2**k`` possible
     binary sign assignments (DISP head–tail ambiguity). For each assignment,
-    compute the weighted mean FoV direction and the weighted sum of squared
-    distances (SSE) of the telescope directions to this mean. The assignment
-    with minimal SSE is chosen.
+    compute the weighted mean FoV coordinates and the weighted sum of squared
+    longitude and latitude residuals about this mean. The assignment with the
+    smallest sum is chosen.
 
     The function returns the weighted mean FoV longitude/latitude for the best
     assignment of each telescope combination, plus the summed weight per
@@ -316,15 +315,15 @@ def calc_combs_min_distances(index_tel_combs, fov_lon_values, fov_lat_values, we
         Integer array of shape ``(n_combs, k)`` containing index combinations of
         telescope events forming each combination.
     fov_lon_values : np.ndarray
-        Array of shape ``(n_tel_events, 2)`` containing the two possible FoV
-        longitude values (SIGN = 0/1, i.e. DISP sign choices) for each telescope
-        event, in degrees.
+        Array of shape ``(n_tel_events, 2)`` containing the candidate FoV
+        longitudes in a shared frame, in degrees. The columns correspond to
+        negative and positive DISP, respectively.
     fov_lat_values : np.ndarray
-        Array of shape ``(n_tel_events, 2)`` containing the two possible FoV
-        latitude values (SIGN = 0/1) for each telescope event, in degrees.
+        Array of shape ``(n_tel_events, 2)`` containing the candidate FoV
+        latitudes in the same frame and sign order, in degrees.
     weights : np.ndarray
         Array of shape ``(n_tel_events,)`` containing the weight per telescope
-        event.
+        event. Each combination must have a nonzero sum of weights.
 
     Returns
     -------
@@ -393,15 +392,12 @@ def valid_tels_of_multi(multi, valid_tel_to_array_indices):
     returns a boolean mask that is ``True`` for all telescope rows belonging
     to those events and ``False`` otherwise.
 
-    This block-based approach avoids repeated membership tests (e.g.
-    ``np.isin``) and is faster for large arrays.
-
     Parameters
     ----------
     multi : int
         Target multiplicity (number of telescope events per subarray event).
     valid_tel_to_array_indices : np.ndarray
-        One-dimensional array mapping each valid telescope event to its
+        Nonempty one-dimensional array mapping each valid telescope event to its
         corresponding subarray-event index. Must be ordered such that
         telescope events of the same subarray event are contiguous.
 
@@ -464,8 +460,8 @@ def fill_lower_multiplicities(
         corresponding subarray-event index. Telescope rows must be grouped
         contiguously by subarray event.
     valid_multiplicity : np.ndarray
-        Multiplicity per valid subarray event (one entry per subarray event), aligned
-        with the indices used in ``valid_tel_to_array_indices``.
+        Number of valid telescope rows per subarray event with at least one
+        valid row, in the order of the blocks in ``valid_tel_to_array_indices``.
     fov_lon_values : np.ndarray
         Array of shape ``(n_valid_tel_events, 2)`` containing the two possible
         FoV longitude values (DISP sign choices) for each valid telescope event.
@@ -476,8 +472,8 @@ def fill_lower_multiplicities(
         Array of shape ``(n_valid_tel_events,)`` with the weight per valid
         telescope event.
     hillas_psis : astropy.units.Quantity, optional
-        Orientation angles of the Hillas main axes. Required if
-        ``min_ang_diff`` is set.
+        Main-axis orientations in the frame of the FoV candidates, one per
+        valid telescope event. Required if ``min_ang_diff`` is set.
     min_ang_diff : astropy.units.Quantity, optional
         Minimum angular separation for lower-multiplicity two-telescope
         combinations. Pairs below this threshold are excluded.
@@ -485,9 +481,9 @@ def fill_lower_multiplicities(
     Returns
     -------
     contributing_tel_mask : np.ndarray
-        Boolean mask indicating which valid telescope events contribute to a
-        lower-multiplicity reconstruction. Telescopes from rejected pairs are
-        marked as unused.
+        Boolean mask with one entry per valid telescope event. Entries are
+        ``False`` for telescopes in rejected lower-multiplicity pairs and
+        ``True`` for all other telescopes.
     """
     if min_ang_diff is not None and hillas_psis is None:
         raise ValueError("hillas_psis is required when min_ang_diff is set")
@@ -631,7 +627,8 @@ def _binomial(n, k):
     Returns
     -------
     int
-        The binomial coefficient (n choose k).
+        The binomial coefficient (n choose k), or zero if ``k`` lies outside
+        the range from zero to ``n``.
     """
     if k > n or k < 0:
         return 0

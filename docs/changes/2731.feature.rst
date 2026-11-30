@@ -1,11 +1,24 @@
 Added a new ``StereoDispCombiner`` implementing DISP-based stereo direction
-reconstruction.
+reconstruction for individual events and tables.
 The algorithm is adapted and generalized from the implementations in
-*magic-cta-pipe* and *EventDisplay* and resolves the head–tail ambiguity by
-evaluating all DISP sign combinations and combining multiple telescope
-combinations via weighted means.
+*magic-cta-pipe* and *EventDisplay*. It combines candidates in a common
+nominal frame, so telescopes can have divergent pointings.
 
-The reconstruction supports optional pre-selection of telescopes using
-``n_best_tels`` and rejection of nearly parallel multiplicity-2 events via
-``min_ang_diff``.
-Only geometry reconstruction is supported.
+The combiner excludes telescopes with zero weight and can select the
+highest-weight telescopes with ``n_best_tels``. It evaluates all DISP sign
+assignments for each combination of ``n_tel_combinations`` telescopes and uses
+the available telescopes at lower multiplicities. It averages the selected
+directions using the sum of weights per combination. ``min_ang_diff`` rejects
+nearly parallel two-telescope combinations, including pairs in events with
+higher multiplicity. When only one telescope passes selection, its mono
+direction is used.
+
+``StereoMeanCombiner`` and ``StereoDispCombiner`` now apply configurable DL1
+quality cuts before weighting valid mono predictions. Configure
+``StereoQualityQuery`` for event containers and ``StereoTableQualityQuery``
+for tables. The defaults require an intensity above 50 photoelectrons, a
+positive Hillas width, and more than three image pixels. Consequently, table
+inputs need ``hillas_intensity``, ``hillas_width`` and ``morphology_n_pixels``
+by default. Set ``StereoTableQualityQuery.quality_criteria`` to an empty list
+to disable these cuts for preselected inputs. Older serialized combiners
+initialize missing quality queries when first used.

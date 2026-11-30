@@ -86,6 +86,10 @@ class StereoCombiner(Component):
 
     Subclasses must implement both methods, as well as any additional logic
     required for combining the chosen :class:`~ctapipe.reco.ReconstructionProperty`.
+
+    The built-in combiners select valid mono predictions and apply configurable
+    DL1 quality cuts before weighting. Configure ``StereoQualityQuery`` for
+    event containers and ``StereoTableQualityQuery`` for tables.
     """
 
     classes = [StereoQualityQuery, StereoTableQualityQuery]
@@ -162,6 +166,7 @@ class StereoCombiner(Component):
         return valid
 
     def _calculate_weights(self, data):
+        """Compute telescope weights from the selected scheme's DL1 parameters."""
         if data is None and self.weights != "none":
             raise ValueError("No parameters for weighting available")
         if data is not None and not isinstance(data, (ImageParametersContainer, Table)):
@@ -250,12 +255,15 @@ class StereoCombiner(Component):
         Parameters
         ----------
         mono_predictions : astropy.table.Table
-            Table containing one row per telescope-event and the
-            DL2 output corresponding to the configured reconstruction property.
+            Table with one row per telescope event and contiguous rows for each
+            ``(obs_id, event_id)``. Include ``tel_id`` and the prefixed mono DL2
+            columns for the configured reconstruction property, including
+            ``<prefix>_tel_is_valid``.
             Include the DL1 columns referenced by ``StereoTableQualityQuery``.
             By default these are ``hillas_intensity``, ``hillas_width`` and
             ``morphology_n_pixels``. Set its ``quality_criteria`` to an empty
-            list to combine preselected mono predictions without further cuts.
+            list to disable the DL1 quality cuts. Supply any additional DL1
+            columns required by the configured weighting scheme.
 
         Returns
         -------
@@ -276,6 +284,10 @@ class StereoMeanCombiner(StereoCombiner):
 
     If ``log_target=True`` and ``ENERGY`` is combined, the combiner computes
     the geometric mean by averaging the logarithm of the energies.
+
+    Event-wise combination can use mono predictions without DL1 parameters
+    when ``weights="none"``. In that case the DL1 quality cuts are skipped for
+    those telescope events.
 
     See :class:`StereoCombiner` for a description of the general interface.
     """
@@ -439,11 +451,11 @@ class StereoMeanCombiner(StereoCombiner):
 
     def predict_table(self, mono_predictions: Table) -> Table:
         """
-        Calculates the (subarray-)event-wise mean.
+        Compute the weighted mean prediction for each subarray event.
 
-        Telescope events, that are nan, get discarded. This means
-        you might end up with less events if all telescope predictions
-        of a shower are invalid.
+        Only valid mono predictions that pass the table quality cuts enter
+        the mean. Subarray events without any selected telescope predictions
+        remain in the output with an invalid stereo prediction.
 
         See :meth:`StereoCombiner.predict_table` for the general
         input/output conventions.
@@ -600,57 +612,36 @@ class StereoDispCombiner(StereoCombiner):
 
     **Algorithm overview**
 
-    0. **Pre-selection of valid telescopes (per subarray event)**
-       The set of telescopes participating in the stereo reconstruction is
-       restricted before any combination step:
+    1. Select valid mono geometry predictions that pass the DL1 quality cuts.
+       Exclude telescopes with zero weight. If ``n_best_tels`` is set, retain at
+       most that many telescopes per subarray event, ranked by weight.
+    2. Compute both field-of-view candidates from the Hillas centroid,
+       orientation angle (``psi``), and absolute DISP distance. Transform the
+       candidates from each telescope frame into a common nominal frame
+       centered on the subarray pointing.
+    3. Form all combinations of ``n_tel_combinations`` telescopes. If at least
+       two telescopes remain but fewer than ``n_tel_combinations``, form one
+       combination using all of them. If ``min_ang_diff`` is set, reject every
+       two-telescope combination with an axis separation below the threshold.
+       Measure the separation in the nominal frame, treating parallel and
+       antiparallel axes as equivalent.
+    4. For each surviving combination, evaluate all DISP sign assignments.
+       Select the assignment that minimizes the weighted sum of squared
+       longitude and latitude residuals about the combination's weighted mean.
+    5. Average the selected combination directions using the sum of their
+       telescope weights as the weight of each combination. Convert the result
+       to horizontal coordinates (Alt/Az).
 
-       - Telescopes with zero weight are excluded. Events with no remaining
-         telescopes are marked invalid.
-       - If ``n_best_tels`` is set, only the ``n_best_tels`` telescopes with
-         the highest weights are kept per subarray event; all other telescopes
-         are excluded from further processing.
-       - If ``min_ang_diff`` is set, combinations with an effective size of two
-         telescopes and nearly parallel main shower axes are excluded. Events
-         without any remaining combination are rejected. Combinations of three
-         or more telescopes are not filtered based on their pairwise angular
-         separations.
-
-       These selections reduce the effective telescope multiplicity used in
-       the subsequent steps.
-
-    1. For every remaining valid telescope, compute the two possible FoV
-       positions (longitude and latitude) from the Hillas centroid, the
-       reconstructed DISP distance, and the Hillas orientation angle
-       (``psi``), corresponding to DISP sign = ±1.
-
-    2. For each telescope combination of size ``n_tel_combinations``, evaluate
-       all possible DISP sign assignments and select the sign combination that
-       minimizes the Sum of Squared Errors (SSE) between the participating
-       telescopes.
-
-    3. Combine the resulting per-combination FoV positions using the selected
-       telescope weights and compute a weighted mean FoV direction for each
-       subarray event.
-
-    4. Convert the final FoV direction to horizontal coordinates (Alt/Az).
-
-    **Handling of lower multiplicities**
-
-    If an subarray event has an effective telescope multiplicity smaller than
-    ``n_tel_combinations`` (after applying ``n_best_tels`` and any angular
-    difference cuts), but at least two telescopes remain, the reconstruction
-    is performed using all available telescopes of that subevent. In this case,
-    just one combination is formed with a size equal to the event multiplicity
-    and the optimal DISP sign assignment is determined accordingly. Single-
-    telescope events are handled separately using the mono reconstruction.
-
+    Events with one telescope after quality and weight selection use its mono
+    direction. Events with no selected telescopes, or with all combinations
+    rejected by the angular cut, are marked invalid.
 
     Notes
     -----
     - Only geometry (:class:`~ctapipe.reco.ReconstructionProperty.GEOMETRY`)
       is supported.
-    - To reproduce the behavior of EventDisplay, set both
-      ``n_tel_combinations`` and ``n_best_tels`` to 5.
+    - Setting ``n_best_tels`` requires a weighting scheme and a
+      limit of at least ``n_tel_combinations``.
     - Choosing large values of ``n_tel_combinations`` together with an
       unrestricted ``n_best_tels`` can lead to a rapid increase in the number
       of telescope combinations and thus to a significantly increased
@@ -712,11 +703,11 @@ class StereoDispCombiner(StereoCombiner):
 
     def __call__(self, event: SubarrayEventContainer) -> None:
         """
-        Perform DISP-based stereo direction reconstruction for a single subarray
-        event.
+        Perform DISP-based direction reconstruction for one subarray event.
 
-        Store the resulting stereo geometry in ``event.dl2.geometry`` under the
-        configured prefix. Create the subarray DL2 container if needed.
+        Store the resulting geometry and contributing telescope IDs in
+        ``event.dl2.geometry`` under the configured prefix. Create the subarray
+        DL2 container if needed.
         """
 
         ids, hillas_psis, fov_lon_values, fov_lat_values, weights = (
@@ -918,8 +909,7 @@ class StereoDispCombiner(StereoCombiner):
 
     def predict_table(self, mono_predictions: Table) -> Table:
         """
-        Compute stereo DISP-based direction reconstruction for a full table
-        of mono predictions.
+        Compute DISP-based directions from a table of mono predictions.
 
         This is the table-wise / batch version of the DISP stereo combination.
         Each row in ``mono_predictions`` corresponds to a telescope-event.
@@ -1238,18 +1228,19 @@ class StereoDispCombiner(StereoCombiner):
         Parameters
         ----------
         tel_pointing_alt, tel_pointing_az : astropy.units.Quantity
-            Scalar or array-valued telescope pointings defining the input frames.
+            Telescope pointings defining the input frames, broadcastable with
+            the candidate coordinates (e.g. shape ``(n_tel_events, 1)``).
         subarray_pointing_alt, subarray_pointing_az : astropy.units.Quantity
-            Scalar or array-valued subarray pointings defining the nominal frames.
+            Subarray pointings defining the nominal frames, broadcastable with
+            the candidate coordinates.
         fov_lons, fov_lats : numpy.ndarray | astropy.units.Quantity
-            DISP candidate coordinates in degrees. The shape is ``(2,)`` for one
-            telescope event or ``(n_events, 2)`` for a table.
+            DISP candidate coordinates in degrees, with two candidates per
+            telescope event along the last axis.
 
         Returns
         -------
-        nominal_lons, nominal_lats : tuple[numpy.ndarray, numpy.ndarray]
-            Candidate coordinates in the nominal frames, in degrees and with the
-            same shape as ``fov_lons`` and ``fov_lats``.
+        nominal_lons, nominal_lats : numpy.ndarray
+            Candidate longitudes and latitudes in the nominal frames, in degrees.
         """
         fov_lons = u.Quantity(fov_lons, u.deg, copy=COPY_IF_NEEDED)
         fov_lats = u.Quantity(fov_lats, u.deg, copy=COPY_IF_NEEDED)

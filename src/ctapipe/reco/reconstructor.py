@@ -78,7 +78,11 @@ class StereoQualityQuery(QualityQuery):
 
 
 class StereoTableQualityQuery(QualityQuery):
-    """Quality criteria for telescope-event rows entering stereo reconstruction."""
+    """Select telescope-event rows for stereo reconstruction using DL1 columns.
+
+    The default criteria mirror :class:`StereoQualityQuery` for event containers.
+    Expressions refer to table columns such as ``hillas_intensity``.
+    """
 
     quality_criteria = List(
         default_value=[
