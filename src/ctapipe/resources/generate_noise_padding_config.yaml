@@ -1,11 +1,11 @@
 # ==============================================================================
-# ctapipe-estimate-nsb config file
+# ctapipe-generate-noise-padding-config config file
 # version: VERSION
 #
-# Configuration for estimating the NSB level
+# Configuration for generating the noise padding config
 # ==============================================================================
 
-EstimateNSBlevelTool:
+GenerateNoisePaddingConfigTool:
   quantile_threshold: 0.9
   min_npixels_valid: 1000
   min_nped_events: 100

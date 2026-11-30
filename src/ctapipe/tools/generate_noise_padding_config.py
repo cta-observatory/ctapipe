@@ -20,7 +20,7 @@ from ctapipe.io.hdf5dataformat import DL1_PIXEL_STATISTICS_GROUP
 from ctapipe.monitoring import StatisticsAggregator
 
 
-class EstimateNSBlevelTool(Tool):
+class GenerateNoisePaddingConfigTool(Tool):
     """
     Tool to estimate the level of NSB required to match the diffuse NSB from the
     reference MC simulation (simulation_file) to a target observation (input_file)
@@ -56,7 +56,7 @@ class EstimateNSBlevelTool(Tool):
     on the integrator and/or its parameters.
     """
 
-    name = "ctapipe-estimate-nsb"
+    name = "ctapipe-generate-noise-padding-config"
     description = __doc__
 
     # Required parameters:
@@ -78,7 +78,7 @@ class EstimateNSBlevelTool(Tool):
     ).tag(config=True)
 
     input_file = Path(
-        help="Path to camera calibration file (with interleaved pedestal statistics) to estimate the NSB level",
+        help="Path to file with pedestal statistics tables from pixel-wise image data",
     ).tag(config=True)
 
     # Optional parameters:
@@ -132,10 +132,10 @@ class EstimateNSBlevelTool(Tool):
     ).tag(config=True)
 
     aliases = {
-        ("i", "input-file"): "EstimateNSBlevelTool.input_file",
-        ("n", "nsb-file"): "EstimateNSBlevelTool.nsb_file",
-        ("s", "sim-file"): "EstimateNSBlevelTool.simulation_file",
-        "output": "EstimateNSBlevelTool.output_path",
+        ("i", "input-file"): "GenerateNoisePaddingConfigTool.input_file",
+        ("n", "nsb-file"): "GenerateNoisePaddingConfigTool.nsb_file",
+        ("s", "sim-file"): "GenerateNoisePaddingConfigTool.simulation_file",
+        "output": "GenerateNoisePaddingConfigTool.output_path",
     }
 
     classes = [
@@ -187,11 +187,71 @@ class EstimateNSBlevelTool(Tool):
 
         self.key_q_th = q_keys[np.argmax(bool_present)]
 
-        # Verify that nsb_range only contains two elements
-        if self.nsb_range is not None and len(self.nsb_range) != 2:
-            raise TraitError("`nsb_range` must contain two element: [lower, upper]")
+        if self.nsb_range is not None:
+            # Verify that nsb_range only contains two elements
+            if len(self.nsb_range) != 2:
+                raise TraitError(
+                    "`nsb_range` must contain two elements: [lower, upper]"
+                )
+            lower, upper = self.nsb_range
+            if lower < 0:
+                raise TraitError(
+                    "`nsb_range` lower bound must be a non-negative integer"
+                )
+            if upper - lower < 5:
+                raise TraitError(
+                    "`nsb_range` upper bound must be at least five greater than lower bound"
+                )
 
         self.event_type_filter = PedestalEventTypeFilter(parent=self)
+
+    def _process_sim_events(
+        self, source, event, extractor, pixel_data, waveform_data, broken_pixels
+    ):
+        """
+        Auxiliary function to perform waveform integration for simulated events
+        of pedestals or showers with in noise-only pixels for the high gain channel.
+
+        This is intended to enable the processing of simulation files containing showers,
+        since they are those in which we want to increase the NSB level to better match the real data.
+        """
+        for tel_id, tel_event in event.tel.items():
+            if tel_id not in self.tel_id_list:
+                continue
+
+            wf = tel_event.r1.waveform
+
+            if not self.is_simulated_pedestal:
+                true_pe = tel_event.simulation.true_image
+                # select noise-only waveforms
+                wf[:, true_pe > 0, :] = np.nan
+            else:
+                if not self.event_type_filter(event):
+                    return
+
+            hg_wf = wf[GainChannel.HIGH][np.newaxis, :, :]
+
+            # use high gain for pedestals
+            selected_gain_channel = np.broadcast_to(
+                GainChannel.HIGH,
+                source.subarray.tel[tel_id].camera.geometry.n_pixels,
+            )
+            broken_pixels[tel_id] = (
+                tel_event.monitoring.camera.coefficients.outlier_mask[GainChannel.HIGH]
+            )[np.newaxis, :]
+            q_ev = extractor(
+                waveforms=hg_wf,
+                tel_id=tel_id,
+                selected_gain_channel=selected_gain_channel,
+                broken_pixels=broken_pixels[tel_id],
+            )
+
+            if tel_id in pixel_data:
+                pixel_data[tel_id].append(q_ev.image)
+                waveform_data[tel_id].append(wf)
+            else:
+                pixel_data[tel_id] = [q_ev.image]
+                waveform_data[tel_id] = [wf]
 
     def _extract_images_per_pixel_and_event(self, file, extractor):
         """
@@ -234,51 +294,16 @@ class EstimateNSBlevelTool(Tool):
 
         return pixel_data, waveform_data, broken_pixels
 
-    def _process_sim_events(
-        self, source, event, extractor, pixel_data, waveform_data, broken_pixels
-    ):
+    def calculate_pixel_charge_sim(self, file):
         """
-        Auxiliary function to perform waveform integration for simulated events
-        of pedestals or showers with in noise-only pixels for the high gain channel.
+        Compute the pixel charge of the reference MC simulation.
 
-        This is intended to enable the processing of simulation files containing showers,
-        since they are those in which we want to increase the NSB level to better match the real data.
+        The pixel charge is computed for each telescope, event, and pixel.
         """
-        for tel_id, tel_event in event.tel.items():
-            if tel_id not in self.tel_id_list:
-                return
-
-            wf = tel_event.r1.waveform
-
-            if not self.is_simulated_pedestal:
-                true_pe = tel_event.simulation.true_image
-                # select noise-only waveforms
-                wf[:, true_pe > 0, :] = np.nan
-            else:
-                if not self.event_type_filter(event):
-                    return
-
-            # use high gain for pedestals
-            selected_gain_channel = np.broadcast_to(
-                GainChannel.HIGH,
-                source.subarray.tel[tel_id].camera.geometry.n_pixels,
-            )
-            broken_pixels[tel_id] = (
-                tel_event.monitoring.camera.coefficients.outlier_mask[GainChannel.HIGH]
-            )
-            q_ev = extractor(
-                waveforms=wf,
-                tel_id=tel_id,
-                selected_gain_channel=selected_gain_channel,
-                broken_pixels=broken_pixels[tel_id],
-            )
-
-            if tel_id in pixel_data:
-                pixel_data[tel_id].append(q_ev.image)
-                waveform_data[tel_id].append(wf)
-            else:
-                pixel_data[tel_id] = [q_ev.image]
-                waveform_data[tel_id] = [wf]
+        pixel_charge, waveforms, broken_pixels = (
+            self._extract_images_per_pixel_and_event(file, self.image_extractor)
+        )
+        return pixel_charge, waveforms, broken_pixels
 
     def read_pixel_charge_stats(self):
         """
@@ -340,18 +365,6 @@ class EstimateNSBlevelTool(Tool):
                     f"Number of pixels with too few pedestal in discarded chunks: {n_pixels_with_few_stat_per_chunk[~self.valid_chunks[tel_id]]}"
                 )
 
-    def calculate_pixel_charge_sim(self):
-        """
-        Compute the pixel charge of the reference MC simulation.
-
-        The pixel charge is computed for each telescope, event, and pixel.
-        """
-        self.sim_pixel_charge, self.sim_waveforms, self.sim_broken_pixels = (
-            self._extract_images_per_pixel_and_event(
-                self.simulation_file, self.image_extractor
-            )
-        )
-
     def calculate_pixel_charge_nsb_only_grid(self, nsb_levels):
         """
         Compute the charge of the waveform that results from summing the reference simulation
@@ -408,7 +421,9 @@ class EstimateNSBlevelTool(Tool):
                         GainChannel.HIGH, camera_geom.n_pixels
                     )
                     # Consider no broken pixels
-                    bool_broken_pixels = np.zeros(camera_geom.n_pixels, dtype=bool)
+                    bool_broken_pixels = np.zeros(camera_geom.n_pixels, dtype=bool)[
+                        np.newaxis, :
+                    ]
 
                     nevents_tel_id = np.shape(self.sim_waveforms[tel_id])[0]
 
@@ -418,8 +433,12 @@ class EstimateNSBlevelTool(Tool):
                             self.sim_waveforms[tel_id][i_ev]
                             + wf_mod.total_noise[tel_id][i_ev]
                         )
+                        hg_total_sim_wf = total_sim_wf[GainChannel.HIGH][
+                            np.newaxis, :, :
+                        ]
+
                         q_ped = self.image_extractor(
-                            waveforms=total_sim_wf,
+                            waveforms=hg_total_sim_wf,
                             tel_id=tel_id,
                             selected_gain_channel=selected_gain_channel,
                             broken_pixels=bool_broken_pixels,
@@ -430,10 +449,11 @@ class EstimateNSBlevelTool(Tool):
 
     def nsb_from_variance(self):
         """
-        Estimate the NSB from the ratio between variances of the pixel charge
-        between the target observation and reference simulation:
+        Estimate the NSB level from the difference in pixel charge variance between
+        the observation and the reference simulation, normalized by the variance of
+        the NSB-only simulation:
 
-        Var(target) / Var(simulation)
+        (Var(target) - Var(simulation)) / Var(nsb-only)
 
         Note: the obtained results may yield wrong estimates for biased extractors
         and small extractor windows.
@@ -449,9 +469,13 @@ class EstimateNSBlevelTool(Tool):
         for tel_id in self.tel_id_list:
             # obtain the pixel charge variance per pixel for simulations
             ped_sim_var_pix = np.nanvar(self.sim_pixel_charge[tel_id], axis=0)
+            ped_nsb_var_pix = np.nanvar(self.nsb_only_pixel_charge[tel_id], axis=0)
 
             # All pixels are used to compute the median
             ped_sim_var_pix_median = np.median(ped_sim_var_pix)
+            ped_nsb_var_pix_median = np.median(ped_nsb_var_pix)
+
+            ratio_sim_to_nsb_only = ped_sim_var_pix_median / ped_nsb_var_pix_median
 
             nsb_lvl[tel_id] = np.zeros(len(self.valid_chunks[tel_id]), dtype=float)
 
@@ -466,9 +490,10 @@ class EstimateNSBlevelTool(Tool):
                         ]
                     )
 
+                    # Compute the
                     nsb_lvl[tel_id][chunk_id] = (
-                        ped_var_pix_median / ped_sim_var_pix_median
-                    )
+                        ped_var_pix_median / ped_sim_var_pix_median - 1
+                    ) * ratio_sim_to_nsb_only
 
         all_nsb_vals = np.concatenate(
             [nsb_lvl[tel_id].flatten() for tel_id in self.tel_id_list]
@@ -501,7 +526,7 @@ class EstimateNSBlevelTool(Tool):
         for tel_id in self.tel_id_list:
             tel_pixel_charge = np.array(self.nsb_added_pixel_charge[tel_id])
 
-            tel_pixel_charge = tel_pixel_charge[..., ~self.sim_broken_pixels[tel_id]]
+            tel_pixel_charge = tel_pixel_charge[..., ~self.sim_broken_pixels[tel_id][0]]
 
             # Reshape the NSB-only pixel charge to (n_nsb_levels, n_events * n_pixels)
             shape_pixel_charge = np.shape(tel_pixel_charge)
@@ -585,6 +610,11 @@ class EstimateNSBlevelTool(Tool):
                     )
                     required_nsb_level[tel_id][chunk_id] = self.nsb_levels[arg_min]
 
+                if required_nsb_level[tel_id][chunk_id] < 0:
+                    raise ValueError(
+                        "A negative NSB level is obtained. A non-negative integer is expected."
+                    )
+
                 exact_nsb_level[tel_id][chunk_id] = model_fit(
                     charge_q[tel_id][chunk_id]
                 )
@@ -613,7 +643,13 @@ class EstimateNSBlevelTool(Tool):
                         ]
                     )
 
-        self.calculate_pixel_charge_sim()
+        self.nsb_only_pixel_charge, _, _ = self.calculate_pixel_charge_sim(
+            self.nsb_file
+        )
+
+        self.sim_pixel_charge, self.sim_waveforms, self.sim_broken_pixels = (
+            self.calculate_pixel_charge_sim(self.simulation_file)
+        )
 
         # estimate the NSB range from median variance
         if self.nsb_range is not None:
@@ -666,7 +702,7 @@ class EstimateNSBlevelTool(Tool):
 
 
 def main():
-    tool = EstimateNSBlevelTool()
+    tool = GenerateNoisePaddingConfigTool()
     tool.run()
 
 
