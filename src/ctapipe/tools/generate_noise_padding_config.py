@@ -591,7 +591,7 @@ class GenerateNoisePaddingConfigTool(Tool):
                     charge_q[tel_id][chunk_id] > max_qnsb_q
                     or charge_q[tel_id][chunk_id] < min_qnsb_q
                 ):
-                    self.log.info(
+                    self.log.warning(
                         f"Warning: {self.quantile_threshold * 100:1.0f}% quantile ({charge_q[tel_id][chunk_id]:1.3f}) "
                         + f"is outside the range of the MC files [{min_qnsb_q:1.3f}, {max_qnsb_q:1.3f}]"
                         + f"for tel_id={tel_id} and chunk={chunk_id}."
