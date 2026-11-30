@@ -9,9 +9,6 @@ from ctapipe.tools.generate_noise_padding_config import GenerateNoisePaddingConf
 from ctapipe.tools.process import ProcessorTool
 from ctapipe.utils import get_dataset_path
 
-# (NSB level, run ID) of the simulated file (sim_file)
-SIM_PARAMS = (1, 1)
-
 # Only LSTN-1 is available in simulations
 TEST_NSB_CASES = [
     # (NSB level, run ID, expected_nsb_level)
@@ -143,7 +140,7 @@ def test_generate_noise_padding_config(
         "nsb-padding/pedestals_nsb_only_run000007_za00deg_azm000deg_North_LSTN-01_7.0.1_nsb-0p25x-only.simtel.zst"
     )
     sim_file = get_dataset_path(
-        f"nsb-padding/pedestals_run00000{SIM_PARAMS[1]}_za00deg_azm000deg_North_LSTN-01_7.0.1_nsb-{SIM_PARAMS[0]}x.simtel.zst"
+        "nsb-padding/pedestals_run000001_za00deg_azm000deg_North_LSTN-01_7.0.1_nsb-1x.simtel.zst"
     )
     output_path = tmp_path / "nsb_params.h5"
 
@@ -152,7 +149,7 @@ def test_generate_noise_padding_config(
         argv=[
             f"--input-file={precomputed_stats[insb_lvl]}",
             f"--nsb-file={nsb_file}",
-            f"--sim-file={sim_file}",
+            f"--ref-file={sim_file}",
             f"--output={output_path}",
             "--overwrite",
         ],

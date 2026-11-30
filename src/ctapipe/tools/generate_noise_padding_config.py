@@ -23,19 +23,19 @@ from ctapipe.monitoring import StatisticsAggregator
 class GenerateNoisePaddingConfigTool(Tool):
     """
     Tool to estimate the level of NSB required to match the diffuse NSB from the
-    reference MC simulation (simulation_file) to a target observation (input_file)
+    reference MC simulation (reference_simulation_file) to a target observation (input_file)
     through NSB-only simulations (nsb_file).
 
     The NSB level (nsb_level) is defined as the number of (randomly selected) NSB-only
     waveforms from nsb_file to be added to each waveform in the reference MC simulation
-    (simulation_file) in order to reach the NSB level of the target file (input_file).
+    (reference_simulation_file) in order to reach the NSB level of the target file (input_file).
     For example, if we consider an NSB-only simulation produced with 25% of dark NSB
     as the reference MC simulation and the target observation has dark NSB, the required
     NSB level to match the dark NSB is 3.
 
     The NSB-only file must be produced with the same telescope
     array configuration and simulation settings as the MC file
-    to which the NSB is being added (simulation_file).
+    to which the NSB is being added (reference_simulation_file).
 
     This tool estimates the NSB level as follows:
     1) Exclude faulty pixels (broken and outliers) from the target observation
@@ -70,10 +70,10 @@ class GenerateNoisePaddingConfigTool(Tool):
         help="Path to a dedicated NSB-only file (requires r1 waveforms)",
     ).tag(config=True)
 
-    simulation_file = Path(
+    reference_simulation_file = Path(
         help=(
-            "Path to a pedestal MC simulation simulated with the same settings "
-            "as nsb_file (requires r1 waveforms)"
+            "Path to the pedestal NSB file representative of the base NSB level in the "
+            "Monte Carlo grid production (requires r1 waveforms)"
         ),
     ).tag(config=True)
 
@@ -102,7 +102,9 @@ class GenerateNoisePaddingConfigTool(Tool):
     # Other parameters (noise realisations and fit)
     is_simulated_pedestal = Bool(
         default_value=True,
-        help=("Whether the simulation_file contains shower images or pedestal data."),
+        help=(
+            "Whether the reference_simulation_file contains shower images or pedestal data."
+        ),
     ).tag(config=True)
 
     quantile_threshold = Float(
@@ -134,7 +136,7 @@ class GenerateNoisePaddingConfigTool(Tool):
     aliases = {
         ("i", "input-file"): "GenerateNoisePaddingConfigTool.input_file",
         ("n", "nsb-file"): "GenerateNoisePaddingConfigTool.nsb_file",
-        ("s", "sim-file"): "GenerateNoisePaddingConfigTool.simulation_file",
+        ("r", "ref-file"): "GenerateNoisePaddingConfigTool.reference_simulation_file",
         "output": "GenerateNoisePaddingConfigTool.output_path",
     }
 
@@ -648,7 +650,7 @@ class GenerateNoisePaddingConfigTool(Tool):
         )
 
         self.sim_pixel_charge, self.sim_waveforms, self.sim_broken_pixels = (
-            self.calculate_pixel_charge_sim(self.simulation_file)
+            self.calculate_pixel_charge_sim(self.reference_simulation_file)
         )
 
         # estimate the NSB range from median variance
@@ -674,7 +676,7 @@ class GenerateNoisePaddingConfigTool(Tool):
 
         meta_info = {
             "nsb_only_file": str(self.nsb_file),
-            "simulation_file": str(self.simulation_file),
+            "reference_simulation_file": str(self.reference_simulation_file),
             "input_file": str(self.input_file),
         }
 
