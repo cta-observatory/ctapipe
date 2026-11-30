@@ -18,6 +18,7 @@ from ..instrument.subarray import SubarrayDescription
 from ..utils.arrays import recarray_drop_columns
 from . import metadata
 from .hdf5dataformat import (
+    ATMOSPHERE_DENSITY_PROFILE_TABLE,
     DL0_SUBARRAY_QUALITY_GROUP,
     DL0_SUBARRAY_TRIGGER_TABLE,
     DL0_TEL_POINTING_GROUP,
@@ -661,6 +662,12 @@ class HDF5Merger(Component):
         for key in simulation_table_keys:
             if key in other.root:
                 self._append_table(other, other.root[key])
+
+        # the atmosphere profile describes the whole production, only copy it once
+        if ATMOSPHERE_DENSITY_PROFILE_TABLE in other.root:
+            self._append_table(
+                other, other.root[ATMOSPHERE_DENSITY_PROFILE_TABLE], once=True
+            )
 
         if SIMULATION_TELESCOPE_CONFIG_GROUP in other.root:
             self._append_table_group(

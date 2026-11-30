@@ -129,6 +129,30 @@ def test_simple(tmp_path, gamma_train_clf, proton_train_clf):
     )
 
 
+def test_atmosphere_density_profile(tmp_path, dl1_file, dl1_proton_file):
+    """The simulated atmosphere density profile must survive merging (#3194)"""
+    from ctapipe.io.hdf5dataformat import ATMOSPHERE_DENSITY_PROFILE_TABLE
+    from ctapipe.io.hdf5merger import HDF5Merger
+
+    output = tmp_path / "merged_atmosphere.dl1.h5"
+
+    with HDF5Merger(output) as merger:
+        merger(dl1_file)
+        merger(dl1_proton_file)
+
+    with (
+        tables.open_file(dl1_file) as in1,
+        tables.open_file(output) as merged,
+    ):
+        assert ATMOSPHERE_DENSITY_PROFILE_TABLE in in1.root
+        assert ATMOSPHERE_DENSITY_PROFILE_TABLE in merged.root
+        # same production, so the profile is copied once and not stacked
+        assert_table_equal(
+            read_table(in1, ATMOSPHERE_DENSITY_PROFILE_TABLE),
+            read_table(merged, ATMOSPHERE_DENSITY_PROFILE_TABLE),
+        )
+
+
 def test_append_requires_existing_output(tmp_path):
     from ctapipe.io.hdf5merger import HDF5Merger
 
