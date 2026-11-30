@@ -4,6 +4,8 @@ Displaying Camera Images
 
 """
 
+import os
+
 import astropy.coordinates as c
 import astropy.units as u
 import matplotlib.pyplot as plt
@@ -23,6 +25,9 @@ from ctapipe.visualization import CameraDisplay
 #
 
 # load an example camera geometry from a simulation file
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
+
 subarray = SubarrayDescription.read("dataset://gamma_prod5.simtel.zst")
 geom = subarray.tel[100].camera.geometry
 

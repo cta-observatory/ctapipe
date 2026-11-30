@@ -8,11 +8,16 @@ which is the ``SubarrayDescription``
 
 """
 
+import os
+
 from astropy.coordinates import SkyCoord
 
 from ctapipe.io import EventSource
 from ctapipe.utils.datasets import get_dataset_path
 from ctapipe.visualization import CameraDisplay
+
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
 
 filename = get_dataset_path("gamma_prod5.simtel.zst")
 

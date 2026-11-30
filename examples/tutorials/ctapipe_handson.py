@@ -11,6 +11,7 @@ K. Kosack and has been updated since to reflect changes in ctapipe itself.
 # ---------------------------------
 
 import glob
+import os
 
 import astropy.units as u
 import numpy as np
@@ -27,6 +28,9 @@ from ctapipe.visualization import CameraDisplay
 # %matplotlib inline
 
 ######################################################################
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
+
 path = utils.get_dataset_path("gamma_prod5.simtel.zst")
 
 ######################################################################

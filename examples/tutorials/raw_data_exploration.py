@@ -14,6 +14,8 @@ Camera or off-line)
 # Setup:
 #
 
+import os
+
 import astropy.units as u
 import numpy as np
 from matplotlib import pyplot as plt
@@ -38,6 +40,9 @@ from ctapipe.visualization import CameraDisplay
 # here use an ``EventSeeker`` which provides random-access to the source
 # (by seeking to the given event ID or number)
 #
+
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
 
 source = EventSource(get_dataset_path("gamma_prod5.simtel.zst"), max_events=5)
 

@@ -4,6 +4,7 @@ Creating command-line Tools
 
 """
 
+import os
 from time import sleep
 
 from ctapipe.core import Component, TelescopeComponent, Tool
@@ -18,6 +19,9 @@ from ctapipe.instrument import SubarrayDescription
 from ctapipe.utils import get_dataset_path
 
 ######################################################################
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
+
 GAMMA_FILE = get_dataset_path("gamma_prod5.simtel.zst")
 
 

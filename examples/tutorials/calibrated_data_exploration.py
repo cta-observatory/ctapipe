@@ -3,6 +3,8 @@ Explore Calibrated Data
 =======================
 """
 
+import os
+
 import numpy as np
 from astropy import units as u
 from matplotlib import pyplot as plt
@@ -24,7 +26,9 @@ print(ctapipe.__file__)
 # Let’s first open a raw event file and get an event out of it:
 #
 
-# this is using datasets from ctapipe's test data server
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
+
 source = EventSource("dataset://gamma_prod5.simtel.zst", max_events=2)
 
 for event in source:

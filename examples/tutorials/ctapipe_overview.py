@@ -8,8 +8,9 @@ by Maximilian Linhoff (@maxnoe) & Kai A. Brügge (@mackaiver).
 Updated since to stay compatible with current ctapipe.
 """
 
-import timeit
+import os
 import tempfile
+import timeit
 from copy import deepcopy
 
 import astropy.units as u
@@ -130,6 +131,9 @@ plt.rcParams["figure.figsize"]
 # Reading in simtel files
 # ^^^^^^^^^^^^^^^^^^^^^^^
 #
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
+
 input_url = get_dataset_path("gamma_prod5.simtel.zst")
 ###############################################################################
 # EventSource() automatically detects what kind of file we are giving it,

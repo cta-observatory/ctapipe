@@ -4,6 +4,8 @@ Coordinates usage in ctapipe
 
 """
 
+import os
+
 import astropy.units as u
 import matplotlib.pyplot as plt
 from astropy.coordinates import AltAz, EarthLocation, SkyCoord
@@ -24,6 +26,9 @@ plt.rcParams["font.size"] = 16
 # Open test dataset
 # -----------------
 #
+
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
 
 with EventSource("dataset://gamma_prod5.simtel.zst") as source:
     events = [event for event in source]

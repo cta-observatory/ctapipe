@@ -4,6 +4,8 @@ PSF model usage in ctapipe
 
 """
 
+import os
+
 import astropy.units as u
 import numpy as np
 from itertools import product
@@ -32,6 +34,9 @@ plt.rcParams["font.size"] = 16
 # in the camera frame. We here manually convert the parameters using
 # the plate scale of LSTs to get the parameters in the TelescopeFrame.
 #
+
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
 
 subarray = SubarrayDescription.read("dataset://gamma_prod5.simtel.zst")
 

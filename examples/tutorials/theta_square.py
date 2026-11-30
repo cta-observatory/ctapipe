@@ -8,6 +8,8 @@ This is a basic example to analyze some events and make a
 
 # %matplotlib inline
 
+import os
+
 import matplotlib.pyplot as plt
 import numpy as np
 from astropy import units as u
@@ -22,6 +24,9 @@ from ctapipe.reco import ShowerProcessor
 ######################################################################
 # Get source events in MC dataset.
 #
+
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
 
 source = EventSource(
     "dataset://gamma_prod5.simtel.zst",

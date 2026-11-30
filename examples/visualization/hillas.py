@@ -5,6 +5,8 @@ Event Display with Hillas Parameters
 This script displays events with Hillas parameter reconstruction and visualization of all parameters on the camera image.
 """
 
+import os
+
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.patches import Ellipse, Arc
@@ -401,6 +403,9 @@ def display_event_with_annotated_hillas(
 ######################################################################
 # Simulate an event
 # -----------------
+
+# Enable downloads from the ctapipe test data server.
+os.environ["CTAPIPE_ENABLE_TEST_DATA_SERVER"] = "1"
 
 subarray = SubarrayDescription.read("dataset://gamma_prod5.simtel.zst")
 geom = subarray.tel[1].camera.geometry.transform_to(TelescopeFrame)
