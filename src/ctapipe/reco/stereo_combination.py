@@ -798,10 +798,10 @@ class StereoDispCombiner(StereoCombiner):
                 raise ValueError(f"No dl1 parameters available for telescope {tel_id}")
 
             dl1 = tel_event.dl1.parameters
-            weight = self._calculate_weights(dl1)
             if not self._passes_quality_cuts(dl1):
                 continue
 
+            weight = self._calculate_weights(dl1)
             # Drop zero weights before computing multiplicity and combinations.
             if weight == 0:
                 continue

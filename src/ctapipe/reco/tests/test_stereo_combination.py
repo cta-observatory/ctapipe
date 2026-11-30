@@ -514,13 +514,22 @@ def _make_disp_event(event_dict, prefix="dummy"):
 
 @pytest.mark.parametrize("combiner_cls", [StereoMeanCombiner, StereoDispCombiner])
 @pytest.mark.parametrize(
-    ("threshold", "expected_tel_ids"), [(None, [3, 4, 5]), (100, [4, 5])]
+    ("threshold", "weights", "expected_tel_ids"),
+    [
+        (None, "none", [3, 4, 5]),
+        (100, "none", [4, 5]),
+        (100, "containment-weighted-intensity", [4, 5]),
+    ],
 )
 def test_stereo_quality_cuts_match_between_event_and_table(
-    combiner_cls, threshold, expected_tel_ids, mono_table
+    combiner_cls, threshold, weights, expected_tel_ids, mono_table
 ):
     table = mono_table[-4:].copy()
     table["hillas_intensity"] = [50, 100, 200, 300]
+    if weights == "containment-weighted-intensity":
+        table["hillas_length"] = 2 * table["hillas_width"]
+        # The first telescope fails the intensity cut.
+        table["leakage_intensity_width_2"][0] = np.nan
     event = _make_disp_event(QTable(table), prefix="disp")
 
     config = Config()
@@ -532,7 +541,10 @@ def test_stereo_quality_cuts_match_between_event_and_table(
             ("Intensity", f"hillas_intensity > {threshold}")
         ]
     combiner = combiner_cls(
-        prefix="disp", property=ReconstructionProperty.GEOMETRY, config=config
+        prefix="disp",
+        property=ReconstructionProperty.GEOMETRY,
+        weights=weights,
+        config=config,
     )
 
     combiner(event)
