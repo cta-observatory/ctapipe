@@ -1000,6 +1000,30 @@ def test_predict_disp_combiner_n_best_tels(mono_table):
     assert_array_equal(stereo["disp_telescopes"][-1], [1, 3])
 
 
+@pytest.mark.parametrize(
+    ("intensities", "expected_tel_ids"),
+    [([100, 100, 100, 100], [1, 3]), ([100, 100, 100, 300], [1, 5])],
+)
+def test_disp_combiner_n_best_tels_tied_weights(
+    mono_table, intensities, expected_tel_ids
+):
+    table = mono_table[-4:].copy()
+    table["hillas_intensity"] = intensities
+    event = _make_disp_event(QTable(table), prefix="disp")
+    combiner = StereoDispCombiner(prefix="disp", weights="intensity", n_best_tels=2)
+
+    combiner(event)
+    stereo_table = combiner.predict_table(table[[2, 3, 0, 1]])
+
+    geometry = event.dl2.geometry["disp"]
+    assert_array_equal(np.sort(geometry.telescopes), expected_tel_ids)
+    assert_array_equal(np.sort(stereo_table["disp_telescopes"][0]), expected_tel_ids)
+    assert geometry.is_valid
+    assert stereo_table["disp_is_valid"][0]
+    assert u.isclose(geometry.alt, stereo_table["disp_alt"].quantity[0])
+    assert u.isclose(geometry.az, stereo_table["disp_az"].quantity[0])
+
+
 def test_predict_disp_combiner_min_ang_diff(mono_table):
     disp_combiner = StereoDispCombiner(
         prefix="disp",

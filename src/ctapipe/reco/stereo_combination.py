@@ -22,7 +22,6 @@ from ctapipe.core.traits import (
     TraitError,
     Unicode,
 )
-from ctapipe.image.statistics import arg_n_largest
 from ctapipe.reco.reconstructor import ReconstructionProperty
 
 from ..compat import COPY_IF_NEEDED
@@ -618,7 +617,8 @@ class StereoDispCombiner(StereoCombiner):
 
     1. Select valid mono geometry predictions that pass the DL1 quality cuts.
        Exclude telescopes with zero weight. If ``n_best_tels`` is set, retain at
-       most that many telescopes per subarray event, ranked by weight.
+       most that many telescopes per subarray event, ranked by decreasing weight
+       and then by increasing telescope ID.
     2. Compute both field-of-view candidates from the Hillas centroid,
        orientation angle (``psi``), and absolute DISP distance. Transform the
        candidates from each telescope frame into a common nominal frame
@@ -669,6 +669,7 @@ class StereoDispCombiner(StereoCombiner):
         allow_none=True,
         help=(
             "Select the best n_best_tels telescopes by weight for the combination. "
+            "For equal weights, prefer lower telescope IDs. "
             "Set to None to use all valid telescopes. Requires a weighting scheme "
             "other than 'none'."
         ),
@@ -731,7 +732,7 @@ class StereoDispCombiner(StereoCombiner):
         else:
             stereo_fov_lon, stereo_fov_lat, valid, contributing_tel_indices = (
                 self._compute_stereo_fov(
-                    multiplicity=multiplicity,
+                    tel_ids=ids,
                     hillas_psis=hillas_psis,
                     fov_lon_values=fov_lon_values,
                     fov_lat_values=fov_lat_values,
@@ -874,7 +875,7 @@ class StereoDispCombiner(StereoCombiner):
 
     def _compute_stereo_fov(
         self,
-        multiplicity: int,
+        tel_ids: np.ndarray,
         hillas_psis,
         fov_lon_values,
         fov_lat_values,
@@ -882,11 +883,14 @@ class StereoDispCombiner(StereoCombiner):
     ):
         """Combine FoV candidates from at least two valid telescopes."""
 
+        multiplicity = len(tel_ids)
         n_tel_combs = min(self.n_tel_combinations, multiplicity)
 
         best_tels_idx = np.arange(multiplicity)
         if self.n_best_tels is not None and multiplicity > self.n_best_tels:
-            best_tels_idx = arg_n_largest(self.n_best_tels, np.array(weights))
+            # Sort telescope indices by decreasing weight, with lower telescope
+            # IDs first at equal weights, then keep the first n_best_tels.
+            best_tels_idx = np.lexsort((tel_ids, -weights))[: self.n_best_tels]
 
         index_tel_combs = get_combinations(len(best_tels_idx), n_tel_combs)
 
@@ -982,6 +986,7 @@ class StereoDispCombiner(StereoCombiner):
             weights=weights[valid],
             valid=valid,
             tel_to_array_indices=idx.subarray_event_index,
+            tel_ids=mono_predictions["tel_id"],
         )
 
         stereo_table = self._init_stereo_table(
@@ -1035,6 +1040,7 @@ class StereoDispCombiner(StereoCombiner):
         weights: np.ndarray,
         valid: np.ndarray,
         tel_to_array_indices: np.ndarray,
+        tel_ids: np.ndarray,
     ) -> np.ndarray:
         if self.n_best_tels is None:
             return valid
@@ -1049,7 +1055,9 @@ class StereoDispCombiner(StereoCombiner):
         # from highest to lowest weight. np.lexsort uses the last key as the
         # primary key, hence the array-event index comes last. For example,
         # event indices [0, 0, 1] with weights [3, 8, 5] produce order [1, 0, 2].
-        order = np.lexsort((-weights, valid_tel_to_array_indices))
+        # Telescope ID is the first key, so lower IDs come first when the event
+        # index and weight are both equal.
+        order = np.lexsort((tel_ids[valid], -weights, valid_tel_to_array_indices))
 
         # Locate the start of each array event in the grouped telescope rows.
         starts = np.empty(valid_tel_to_array_indices.size, dtype=bool)
@@ -1059,7 +1067,7 @@ class StereoDispCombiner(StereoCombiner):
         # Expand each group start to all rows in that group. Subtracting it from
         # the row positions yields ranks 0, 1, 2, ... independently per event.
         # Since ``order`` only reorders rows within these event groups, the ranks
-        # refer to telescopes sorted by decreasing weight.
+        # refer to telescopes sorted by decreasing weight and then increasing ID.
         start_pos = np.where(starts, np.arange(valid_tel_to_array_indices.size), 0)
         group_start = np.maximum.accumulate(start_pos)
         rank = np.arange(valid_tel_to_array_indices.size) - group_start
