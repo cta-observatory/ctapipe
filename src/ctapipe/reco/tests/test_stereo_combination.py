@@ -463,6 +463,26 @@ def test_reconstructed_container_warning():
         _ = container.classification
 
 
+def _default_disp_data(**overrides):
+    data = {
+        "tel_id": [1, 2, 3],
+        "hillas_intensity": [150, 300, 100],
+        "hillas_width": [0.1, 0.2, 0.1] * u.deg,
+        "hillas_length": [0.3, 0.4, 0.2] * u.deg,
+        "hillas_fov_lon": [-0.5, 0.1, 0.3] * u.deg,
+        "hillas_fov_lat": [0.3, -0.2, 0.1] * u.deg,
+        "hillas_psi": [40, 80, -20] * u.deg,
+        "leakage_intensity_width_2": [0.1, 0.05, 0.2],
+        "disp_tel_alt": [58.5, 58, 62.5] * u.deg,
+        "disp_tel_az": [12.5, 15, 13] * u.deg,
+        "disp_tel_parameter": [0.65, 1.1, 0.7] * u.deg,
+        "disp_tel_sign_score": [0.95, 0.98, 0.66],
+        "disp_tel_is_valid": [True, True, True],
+    }
+    data.update(overrides)
+    return data
+
+
 def _make_disp_event(event_dict, prefix="dummy"):
     event = SubarrayEventContainer()
 
@@ -832,21 +852,7 @@ def test_disp_combiner_single_event_min_ang_diff():
 
 
 def test_disp_combiner_min_ang_diff_filters_combinations_event():
-    event_dict = {
-        "tel_id": [1, 2, 3],
-        "hillas_intensity": [150, 300, 100],
-        "hillas_width": [0.1, 0.2, 0.1] * u.deg,
-        "hillas_length": [0.3, 0.4, 0.2] * u.deg,
-        "hillas_fov_lon": [-0.5, 0.1, 0.3] * u.deg,
-        "hillas_fov_lat": [0.3, -0.2, 0.1] * u.deg,
-        "hillas_psi": [40, 85, -40] * u.deg,
-        "leakage_intensity_width_2": [0.1, 0.05, 0.2],
-        "disp_tel_alt": [58.5, 58, 62.5] * u.deg,
-        "disp_tel_az": [12.5, 15, 13] * u.deg,
-        "disp_tel_parameter": [0.65, 1.1, 0.7] * u.deg,
-        "disp_tel_sign_score": [0.95, 0.98, 0.66],
-        "disp_tel_is_valid": [True, True, True],
-    }
+    event_dict = _default_disp_data(hillas_psi=[40, 85, -40] * u.deg)
     event = _make_disp_event(event_dict)
     expected_event = _make_disp_event(event_dict)
     expected_event.tel[2].dl2.geometry["dummy"].is_valid = False
@@ -868,21 +874,7 @@ def test_disp_combiner_negative_min_ang_diff():
 
 
 def test_disp_combiner_n_best_tels_event():
-    event_dict = {
-        "tel_id": [1, 2, 3],
-        "hillas_intensity": [150, 300, 100],
-        "hillas_width": [0.1, 0.2, 0.1] * u.deg,
-        "hillas_length": [0.3, 0.4, 0.2] * u.deg,
-        "hillas_fov_lon": [-0.5, 0.1, 0.3] * u.deg,
-        "hillas_fov_lat": [0.3, -0.2, 0.1] * u.deg,
-        "hillas_psi": [40, 80, -20] * u.deg,
-        "leakage_intensity_width_2": [0.1, 0.05, 0.2],
-        "disp_tel_alt": [58.5, 58, 62.5] * u.deg,
-        "disp_tel_az": [12.5, 15, 13] * u.deg,
-        "disp_tel_parameter": [0.65, 1.1, 0.7] * u.deg,
-        "disp_tel_sign_score": [0.95, 0.98, 0.66],
-        "disp_tel_is_valid": [True, True, True],
-    }
+    event_dict = _default_disp_data()
     event = _make_disp_event(event_dict)
     disp_combiner = StereoDispCombiner(
         prefix="dummy",
@@ -909,22 +901,7 @@ def test_disp_combiner_n_best_tels_event():
 
 
 def test_disp_combiner_n_tel_combinations_event():
-    event_dict = {
-        "tel_id": [1, 2, 3],
-        "hillas_intensity": [150, 300, 50],
-        "hillas_width": [0.1, 0.2, 0.1] * u.deg,
-        "hillas_length": [0.3, 0.4, 0.2] * u.deg,
-        "hillas_fov_lon": [-0.5, 0.1, 0.3] * u.deg,
-        "hillas_fov_lat": [0.3, -0.2, 0.1] * u.deg,
-        "hillas_psi": [40, 80, -20] * u.deg,
-        "leakage_intensity_width_2": [0.1, 0.05, 0.2],
-        "disp_tel_alt": [58.5, 58, 62.5] * u.deg,
-        "disp_tel_az": [12.5, 15, 13] * u.deg,
-        "disp_tel_parameter": [0.65, 1.1, 0.7] * u.deg,
-        "disp_tel_sign_score": [0.95, 0.98, 0.66],
-        "disp_tel_is_valid": [True, True, True],
-    }
-    event = _make_disp_event(event_dict)
+    event = _make_disp_event(_default_disp_data(hillas_intensity=[150, 300, 50]))
 
     disp_combiner = StereoDispCombiner(
         prefix="dummy",
