@@ -106,10 +106,9 @@ def _dl2_irf_config(preprocessor):
             ),
         ],
         "quality_criteria": [
-            ("Valid geometry", f"{preprocessor.geometry_reconstructor}_is_valid"),
+            ("valid geometry", f"{preprocessor.geometry_reconstructor}_is_valid"),
             ("valid energy", f"{preprocessor.energy_reconstructor}_is_valid"),
             ("valid gammaness", f"{preprocessor.gammaness_reconstructor}_is_valid"),
-            ("sufficient multiplicity", "multiplicity >= 4"),
         ],
         "output_features": [
             "event_id",
