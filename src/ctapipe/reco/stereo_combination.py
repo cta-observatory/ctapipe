@@ -731,7 +731,7 @@ class StereoDispCombiner(StereoCombiner):
             valid = True
         else:
             stereo_fov_lon, stereo_fov_lat, valid, contributing_tel_indices = (
-                self._compute_stereo_fov(
+                self._compute_reconstructed_fov_position(
                     tel_ids=ids,
                     hillas_psis=hillas_psis,
                     fov_lon_values=fov_lon_values,
@@ -873,7 +873,7 @@ class StereoDispCombiner(StereoCombiner):
 
         return disp_reco, pointing
 
-    def _compute_stereo_fov(
+    def _compute_reconstructed_fov_position(
         self,
         tel_ids: np.ndarray,
         hillas_psis,
