@@ -7,9 +7,10 @@ import pathlib
 import numpy as np
 import tables
 from astropy.table import Table
-from traitlets import Bool, Float, Int, List, Path, TraitError
+from traitlets import Float, Int, List, Path, TraitError
 
 from ctapipe.calib.camera.gainselection import GainChannel
+from ctapipe.containers import EventType
 from ctapipe.core import Provenance, Tool
 from ctapipe.core.traits import ComponentName, classes_with_traits
 from ctapipe.image.extractor import ImageExtractor
@@ -100,13 +101,6 @@ class GenerateNoisePaddingConfigTool(Tool):
     ).tag(config=True)
 
     # Other parameters (noise realisations and fit)
-    is_simulated_pedestal = Bool(
-        default_value=True,
-        help=(
-            "Whether the reference_simulation_file contains shower images or pedestal data."
-        ),
-    ).tag(config=True)
-
     quantile_threshold = Float(
         default_value=0.9,
         help=(
@@ -223,7 +217,8 @@ class GenerateNoisePaddingConfigTool(Tool):
 
             wf = tel_event.r1.waveform
 
-            if not self.is_simulated_pedestal:
+            # Select pedetal events or pixels with 0-C photon for shower events
+            if event.dl0.trigger.event_type == EventType.SUBARRAY:
                 true_pe = tel_event.simulation.true_image
                 # select noise-only waveforms
                 wf[:, true_pe > 0, :] = np.nan
