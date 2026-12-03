@@ -3,6 +3,7 @@ This module defines any reference systems which may be needed in addition
 """
 
 from collections import OrderedDict
+from typing import ClassVar
 
 import astropy.units as u
 from astropy.coordinates import BaseRepresentation, CartesianRepresentation
@@ -29,7 +30,7 @@ class PlanarRepresentation(BaseRepresentation):
 
     """
 
-    attr_classes = OrderedDict([("x", u.Quantity), ("y", u.Quantity)])
+    attr_classes: ClassVar = OrderedDict([("x", u.Quantity), ("y", u.Quantity)])
 
     def __init__(self, x, y, copy=True, **kwargs):
         if x is None or y is None:

@@ -1,5 +1,5 @@
 from abc import ABCMeta, abstractmethod
-from typing import Any
+from typing import Any, ClassVar
 
 import astropy.units as u
 import numpy as np
@@ -17,14 +17,14 @@ from ..io.hdf5dataformat import (
 )
 
 __all__ = [
-    "MonitoringInterpolator",
-    "LinearInterpolator",
-    "PointingInterpolator",
     "ChunkInterpolator",
-    "StatisticsInterpolator",
-    "PedestalImageInterpolator",
     "FlatfieldImageInterpolator",
     "FlatfieldPeakTimeInterpolator",
+    "LinearInterpolator",
+    "MonitoringInterpolator",
+    "PedestalImageInterpolator",
+    "PointingInterpolator",
+    "StatisticsInterpolator",
 ]
 
 
@@ -61,7 +61,6 @@ class MonitoringInterpolator(Component, metaclass=ABCMeta):
             Time for which to interpolate the monitoring data.
 
         """
-        pass
 
     @abstractmethod
     def add_table(self, tel_id: int, input_table: Table) -> None:
@@ -81,7 +80,6 @@ class MonitoringInterpolator(Component, metaclass=ABCMeta):
             are always ``time`` as ``Time`` column and
             other columns for the data that is to be interpolated.
         """
-        pass
 
     def _check_tables(self, input_table: Table) -> None:
         missing = self.required_columns - set(input_table.colnames)
@@ -139,7 +137,7 @@ class LinearInterpolator(MonitoringInterpolator):
     def __init__(self, h5file: None | tables.File = None, **kwargs: Any) -> None:
         super().__init__(h5file, **kwargs)
         self._interpolators = {}
-        self.interp_options: dict[str, Any] = dict(assume_sorted=True, copy=False)
+        self.interp_options: dict[str, Any] = {"assume_sorted": True, "copy": False}
         if self.bounds_error:
             self.interp_options["bounds_error"] = True
         elif self.extrapolate:
@@ -164,7 +162,7 @@ class PointingInterpolator(LinearInterpolator):
 
     telescope_data_group = DL0_TEL_POINTING_GROUP
     required_columns = frozenset(["time", "azimuth", "altitude"])
-    expected_units = {"azimuth": u.rad, "altitude": u.rad}
+    expected_units: ClassVar = {"azimuth": u.rad, "altitude": u.rad}
 
     def __call__(self, tel_id: int, time: Time) -> tuple[u.Quantity, u.Quantity]:
         """
@@ -428,7 +426,7 @@ class StatisticsInterpolator(ChunkInterpolator):
             "q95",
         ]
     )
-    expected_units = {
+    expected_units: ClassVar = {
         "mean": None,
         "median": None,
         "std": None,

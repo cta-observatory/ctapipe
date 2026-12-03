@@ -258,15 +258,16 @@ line-length = 88
 extend-select = [
     "I",  # isort
 ]
-ignore = []
 
 # Allow fix for all enabled rules (when `--fix`) is provided.
 fixable = ["ALL"]
 unfixable = []
 
 [tool.ruff.lint.per-file-ignores]
-# notebooks have imports in all cells
-"examples/**" = ["I"]
+"examples/**" = [
+    "I",  # Notebooks have imports in all cells.
+    "B018",  # Sphinx-Gallery renders standalone expressions as outputs.
+]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -54,13 +54,13 @@ class DumpInstrumentTool(Tool):
         help="Curation information for the output data product.",
     ).tag(config=True)
 
-    aliases = {
+    aliases = {  # noqa: RUF012
         ("i", "input"): "EventSource.input_url",
         ("f", "format"): "DumpInstrumentTool.format",
         ("o", "outdir"): "DumpInstrumentTool.outdir",
     }
 
-    classes = [EventSource, meta.Contact, meta.Curation]
+    classes = [EventSource, meta.Contact, meta.Curation]  # noqa: RUF012
 
     def setup(self):
 
@@ -103,9 +103,9 @@ class DumpInstrumentTool(Tool):
         """returns file extension + dict of required parameters for
         Table.write"""
         if format_name == "fits":
-            return "fits.gz", dict()
+            return "fits.gz", {}
         elif format_name == "ecsv":
-            return "ecsv", dict()
+            return "ecsv", {}
         else:
             raise NameError(f"format {format_name} not supported")
 
@@ -145,14 +145,14 @@ class DumpInstrumentTool(Tool):
         try:
             geom_table.write(geom_filename, **args)
             Provenance().add_output_file(geom_filename, "CameraGeometry")
-        except OSError as err:
-            self.log.exception("couldn't write camera geometry because: %s", err)
+        except OSError:
+            self.log.exception("couldn't write camera geometry")
 
         try:
             readout_table.write(readout_filename, **args)
             Provenance().add_output_file(readout_filename, "CameraReadout")
-        except OSError as err:
-            self.log.exception("couldn't write camera definition because: %s", err)
+        except OSError:
+            self.log.exception("couldn't write camera definition")
 
     def write_optics_descriptions(self):
         """writes out optics files for each telescope type"""
@@ -165,10 +165,8 @@ class DumpInstrumentTool(Tool):
         try:
             tab.write(filename, **args)
             Provenance().add_output_file(filename, "OpticsDescription")
-        except OSError as err:
-            self.log.exception(
-                "couldn't write optics description '%s' because: %s", filename, err
-            )
+        except OSError:
+            self.log.exception("couldn't write optics description '%s'", filename)
 
     def write_subarray_description(self):
         sub = self.subarray
@@ -179,10 +177,8 @@ class DumpInstrumentTool(Tool):
         try:
             tab.write(filename, **args)
             Provenance().add_output_file(filename, "SubarrayDescription")
-        except OSError as err:
-            self.log.exception(
-                "couldn't write subarray description '%s' because: %s", filename, err
-            )
+        except OSError:
+            self.log.exception("couldn't write subarray description '%s'", filename)
 
     def _create_service_product(
         self,

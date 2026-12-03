@@ -1052,7 +1052,7 @@ class TableLoader(Component):
                 by_type[key].append(table)
 
         by_type = {k: vstack(ts) for k, ts in by_type.items()}
-        for key in by_type.keys():
+        for key in by_type:
             by_type[key] = self._join_subarray_info(
                 by_type[key],
                 dl2=dl2,
@@ -1192,9 +1192,9 @@ class TableLoader(Component):
             if len(table) > 0:
                 by_id[tel_id] = table
 
-        for tel_id in by_id.keys():
+        for tel_id, table in by_id.items():
             by_id[tel_id] = self._join_subarray_info(
-                by_id[tel_id],
+                table,
                 dl2=dl2,
                 simulated=simulated,
                 observation_info=observation_info,

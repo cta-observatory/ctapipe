@@ -462,7 +462,7 @@ class Tool(Application):
                 current_exception = err
                 exit_status = getattr(err, "exit_code", 1)
                 status = "error"
-                self.log.exception("Caught unexpected exception: %s", err)
+                self.log.exception("Caught unexpected exception")
             except SystemExit as err:
                 exit_status = err.code
                 if exit_status != 0:

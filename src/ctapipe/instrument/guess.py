@@ -16,8 +16,8 @@ __all__ = [
     "GuessingKey",
     "GuessingResult",
     "guess_telescope",
-    "unknown_telescope",
     "type_from_mirror_area",
+    "unknown_telescope",
 ]
 
 

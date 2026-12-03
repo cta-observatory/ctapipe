@@ -100,10 +100,7 @@ class FeatureGenerator(Component):
         for result, name in zip(self.engine(lookup), self._feature_names):
             if name in table_copy.colnames:
                 raise FeatureGeneratorException(f"{name} is already a column of table.")
-            try:
-                table_copy[name] = result
-            except Exception as err:
-                raise err
+            table_copy[name] = result
 
         return table.__class__(table_copy)  # ensure the return type is what is expected
 

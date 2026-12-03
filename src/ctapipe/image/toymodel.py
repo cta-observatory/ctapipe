@@ -34,10 +34,10 @@ from ctapipe.image.hillas import camera_to_shower_coordinates
 from ctapipe.utils import linalg
 
 __all__ = [
-    "WaveformModel",
     "Gaussian",
-    "SkewedGaussian",
     "ImageModel",
+    "SkewedGaussian",
+    "WaveformModel",
     "obtain_time_image",
 ]
 

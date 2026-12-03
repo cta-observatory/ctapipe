@@ -17,15 +17,15 @@ from ..instrument import SubarrayDescription
 from ..time import ctao_high_res_to_time, time_to_ctao_high_res
 
 __all__ = [
+    "ColumnTransform",
+    "EnumColumnTransform",
+    "FixedPointColumnTransform",
+    "QuantityColumnTransform",
+    "StringTransform",
     "TableReader",
     "TableWriter",
-    "ColumnTransform",
-    "TimeColumnTransform",
-    "QuantityColumnTransform",
-    "FixedPointColumnTransform",
     "TelListToMaskTransform",
-    "StringTransform",
-    "EnumColumnTransform",
+    "TimeColumnTransform",
 ]
 
 
@@ -94,9 +94,7 @@ class TableWriter(Component, metaclass=ABCMeta):
         """
         # allow leading slash
         self._transforms[table_name.lstrip("/")][col_name] = transform
-        self.log.debug(
-            "Added transform: {}/{} -> {}".format(table_name, col_name, transform)
-        )
+        self.log.debug(f"Added transform: {table_name}/{col_name} -> {transform}")
 
     def add_column_transform_regexp(self, table_regexp, col_regexp, transform):
         """Add a transformation function for a set of columns and tables that match the
@@ -148,7 +146,7 @@ class TableWriter(Component, metaclass=ABCMeta):
 
             for column_regexp, transform in column_regexp_dict.items():
                 for container in containers:
-                    for col_name, _ in container.items(add_prefix=self.add_prefix):
+                    for col_name in container.keys(add_prefix=self.add_prefix):
                         if re.fullmatch(column_regexp, col_name):
                             self.log.debug(
                                 "Column '%s' matched pattern '%s'",
@@ -180,7 +178,6 @@ class TableWriter(Component, metaclass=ABCMeta):
         **kwargs:
             may be passed to a lower level implementation to set options
         """
-        pass
 
     @abstractmethod
     def open(self, filename, **kwargs):
@@ -194,12 +191,10 @@ class TableWriter(Component, metaclass=ABCMeta):
         kwargs:
             any extra args to pass to the subclass open method
         """
-        pass
 
     @abstractmethod
     def close(self):
         """Close open writer"""
-        pass
 
     def _apply_col_transform(self, table_name, col_name, value):
         """
@@ -245,9 +240,7 @@ class TableReader(Component, metaclass=ABCMeta):
             function that take a value and returns a new one
         """
         self._transforms[table_name][col_name] = transform
-        self.log.debug(
-            "Added transform: {}/{} -> {}".format(table_name, col_name, transform)
-        )
+        self.log.debug(f"Added transform: {table_name}/{col_name} -> {transform}")
 
     def _apply_col_transform(self, table_name, col_name, value):
         """
@@ -274,7 +267,6 @@ class TableReader(Component, metaclass=ABCMeta):
         prefixes: bool, str or iterable of str
             prefixes used during writing of the table
         """
-        pass
 
     @abstractmethod
     def open(self, filename, **kwargs):

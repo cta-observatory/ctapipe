@@ -372,7 +372,7 @@ def test_hashing(prod5_lst, prod5_mst_nectarcam):
     cam2 = deepcopy(prod5_lst.camera.geometry)
     cam3 = prod5_mst_nectarcam.camera.geometry
 
-    assert len(set([cam1, cam2, cam3])) == 2
+    assert len({cam1, cam2, cam3}) == 2
 
 
 def test_camera_from_name(camera_geometry):
@@ -462,12 +462,12 @@ def test_construct_from_pix_coord():
     """pix_x / pix_y / frame are derived from the pix_coord SkyCoord"""
     x = np.linspace(-1, 1, 10) * u.m
     y = np.linspace(-2, 2, 10) * u.m
-    kwargs = dict(
-        name="test",
-        pix_id=np.arange(10),
-        pix_area=np.full(10, 0.01) * u.m**2,
-        pix_type="hexagon",
-    )
+    kwargs = {
+        "name": "test",
+        "pix_id": np.arange(10),
+        "pix_area": np.full(10, 0.01) * u.m**2,
+        "pix_type": "hexagon",
+    }
 
     geom = CameraGeometry(
         pix_coord=SkyCoord(x, y, frame=CameraFrame(focal_length=28 * u.m)), **kwargs

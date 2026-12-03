@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from contextlib import ExitStack
 from copy import copy
 from itertools import groupby
+from typing import ClassVar
 
 import numpy as np
 import tables
@@ -72,19 +73,19 @@ class SubarrayDescription:
     #: Current version number of the format written by `SubarrayDescription.to_hdf`
     CURRENT_TAB_VERSION = "2.0"
     #: Version numbers supported by `SubarrayDescription.from_hdf`
-    COMPATIBLE_VERSIONS = {"2.0"}
+    COMPATIBLE_VERSIONS: ClassVar = {"2.0"}
     #: Current version of the service data format expected by `SubarrayDescription.from_service_data`
     CURRENT_SERVICE_DATA_VERSION = "1.0"
     #: Service data versions supported by `SubarrayDescription.from_service_data`
-    COMPATIBLE_SERVICE_DATA_VERSIONS = {"1.0"}
+    COMPATIBLE_SERVICE_DATA_VERSIONS: ClassVar = {"1.0"}
     #: Current version of the subarray identifiers ("ctao.common.identifiers.subarrays") expected by `SubarrayDescription.from_service_data`
     CURRENT_SUBARRAY_IDENTIFIERS_VERSION = "2.0"
     #: Subarray identifiers versions supported by `SubarrayDescription.from_service_data`
-    COMPATIBLE_SUBARRAY_IDENTIFIERS_VERSIONS = {"2.0"}
+    COMPATIBLE_SUBARRAY_IDENTIFIERS_VERSIONS: ClassVar = {"2.0"}
     #: Current version of the array element identifiers ("ctao.common.identifiers.array_elements") expected by `SubarrayDescription.from_service_data`
     CURRENT_ARRAY_ELEMENTS_IDENTIFIERS_VERSION = "2.0"
     #: Array element identifiers versions supported by `SubarrayDescription.from_service_data`
-    COMPATIBLE_ARRAY_ELEMENTS_IDENTIFIERS_VERSIONS = {"2.0"}
+    COMPATIBLE_ARRAY_ELEMENTS_IDENTIFIERS_VERSIONS: ClassVar = {"2.0"}
 
     def __init__(
         self,
@@ -115,8 +116,8 @@ class SubarrayDescription:
         """
         self.name = name
         self.subarray_id = subarray_id
-        self.positions = tel_positions or dict()
-        self.tels: dict[int, TelescopeDescription] = tel_descriptions or dict()
+        self.positions = tel_positions or {}
+        self.tels: dict[int, TelescopeDescription] = tel_descriptions or {}
         self.reference_location = reference_location
 
         if self.positions.keys() != self.tels.keys():
@@ -126,9 +127,7 @@ class SubarrayDescription:
         return self.name
 
     def __repr__(self):
-        return "{}(name='{}', n_tels={})".format(
-            self.__class__.__name__, self.name, self.n_tels
-        )
+        return f"{self.__class__.__name__}(name='{self.name}', n_tels={self.n_tels})"
 
     @property
     def tel(self) -> dict[int, TelescopeDescription]:
@@ -365,19 +364,19 @@ class SubarrayDescription:
             tel_coords = self.tel_coords
 
             tab = Table(
-                dict(
-                    tel_id=np.array(ids, dtype=np.uint16),
-                    name=tel_names,
-                    type=tel_types,
-                    pos_x=tel_coords.x,
-                    pos_y=tel_coords.y,
-                    pos_z=tel_coords.z,
-                    camera_name=cam_names,
-                    optics_name=optics_names,
-                    camera_index=camera_index,
-                    optics_index=optics_index,
-                    tel_description=descs,
-                )
+                {
+                    "tel_id": np.array(ids, dtype=np.uint16),
+                    "name": tel_names,
+                    "type": tel_types,
+                    "pos_x": tel_coords.x,
+                    "pos_y": tel_coords.y,
+                    "pos_z": tel_coords.z,
+                    "camera_name": cam_names,
+                    "optics_name": optics_names,
+                    "camera_index": camera_index,
+                    "optics_index": optics_index,
+                    "tel_description": descs,
+                }
             )
             tab.meta["TAB_VER"] = self.CURRENT_TAB_VERSION
 
@@ -639,11 +638,11 @@ class SubarrayDescription:
         if self.reference_location != other.reference_location:
             return False
 
-        for tel_id in self.tels.keys():
+        for tel_id in self.tels:
             if self.tels[tel_id] != other.tels[tel_id]:
                 return False
 
-        for tel_id in self.tels.keys():
+        for tel_id in self.tels:
             if np.any(self.positions[tel_id] != other.positions[tel_id]):
                 return False
 
@@ -1119,7 +1118,7 @@ class SubarrayDescription:
 
         # Build telescope descriptions
         tel_descriptions = {}
-        for ae_id in tel_positions.keys():
+        for ae_id in tel_positions:
             tel_name = ae_id_to_name.get(ae_id, f"Unknown-{ae_id}")
             try:
                 # Derive telescope type from the array element name, e.g. "LSTN-01" -> "LSTN"

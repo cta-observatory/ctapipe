@@ -2,7 +2,7 @@
 Data Quality selection
 """
 
-__all__ = ["QualityQuery", "QualityCriteriaError"]
+__all__ = ["QualityCriteriaError", "QualityQuery"]
 
 import numpy as np  # for use in selection functions
 

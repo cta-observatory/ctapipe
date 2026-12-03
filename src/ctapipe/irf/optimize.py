@@ -163,12 +163,12 @@ class CutOptimizerBase(DefaultRecoEnergyBins):
 
     def _check_events(self, events: dict[str, QTable]):
         """To be called at the start `__call__` in all subclasses."""
-        if "signal" not in events.keys():
+        if "signal" not in events:
             raise ValueError(
                 "Calculating G/H and/or spatial selection cuts requires 'signal' "
                 f"events, but none are given. Provided events: {events.keys()}"
             )
-        if self.needs_background and "background" not in events.keys():
+        if self.needs_background and "background" not in events:
             raise ValueError(
                 "Optimizing G/H cuts for maximum point-source sensitivity "
                 "requires 'background' events, but none were given. "

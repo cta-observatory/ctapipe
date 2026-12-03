@@ -25,9 +25,9 @@ LOG = logging.getLogger(__name__)
 __all__ = [
     "check_valid_rows",
     "collect_features",
-    "table_to_float",
-    "table_to_X",
     "horizontal_to_telescope",
+    "table_to_X",
+    "table_to_float",
     "telescope_to_horizontal",
 ]
 

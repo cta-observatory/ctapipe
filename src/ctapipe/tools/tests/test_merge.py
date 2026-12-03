@@ -1,5 +1,4 @@
 import shutil
-import tempfile
 from contextlib import ExitStack
 from importlib.resources import files
 from io import StringIO
@@ -26,9 +25,7 @@ def run_stage1(input_path, cwd, output_path=None):
     config = files("ctapipe").joinpath("resources", "stage1_config.json")
 
     if output_path is None:
-        output_path = Path(
-            tempfile.NamedTemporaryFile(suffix=".dl1.h5", dir=cwd).name
-        ).absolute()
+        output_path = cwd / "stage1.dl1.h5"
 
     run_tool(
         ProcessorTool(),
@@ -416,10 +413,10 @@ def dl1_chunks(tmp_path_factory, dl1_file):
     ctx = ExitStack()
     with ctx:
         source = ctx.enter_context(EventSource(dl1_file))
-        writer_kwargs = dict(
-            event_source=source,
-            write_dl1_images=True,
-        )
+        writer_kwargs = {
+            "event_source": source,
+            "write_dl1_images": True,
+        }
         writer1 = ctx.enter_context(
             DataWriter(
                 output_path=path1,

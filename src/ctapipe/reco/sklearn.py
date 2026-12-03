@@ -48,13 +48,13 @@ from .telescope_event_handling import get_subarray_index
 from .utils import add_defaults_and_meta
 
 __all__ = [
-    "SKLearnReconstructor",
-    "SKLearnRegressionReconstructor",
-    "SKLearnClassificationReconstructor",
+    "CrossValidator",
+    "DispReconstructor",
     "EnergyRegressor",
     "ParticleClassifier",
-    "DispReconstructor",
-    "CrossValidator",
+    "SKLearnClassificationReconstructor",
+    "SKLearnReconstructor",
+    "SKLearnRegressionReconstructor",
 ]
 
 

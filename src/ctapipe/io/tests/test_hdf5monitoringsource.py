@@ -520,16 +520,18 @@ def test_hdf5_monitoring_source_exceptions_and_warnings(
     """test the common exceptions and warnings of the HDF5MonitoringSource"""
     # Pass a subarray with more telescopes than available in the monitoring file.
     # This should raise an IOError.
-    with EventSource(
-        input_url=prod6_gamma_simtel_path, allowed_tels={2, 3, 4}
-    ) as source:
-        with pytest.raises(
+    with (
+        EventSource(
+            input_url=prod6_gamma_simtel_path, allowed_tels={2, 3, 4}
+        ) as source,
+        pytest.raises(
             IOError, match="Incompatible subarray descriptions found in input files."
-        ):
-            HDF5MonitoringSource(
-                subarray=source.subarray,
-                input_files=[calibpipe_camcalib_sims_single_chunk],
-            )
+        ),
+    ):
+        HDF5MonitoringSource(
+            subarray=source.subarray,
+            input_files=[calibpipe_camcalib_sims_single_chunk],
+        )
     # Do not provide an input file. This should raise an InputMissing.
     with pytest.raises(
         InputMissing,
@@ -715,14 +717,16 @@ def test_get_telescope_values_errors(calibpipe_camcalib_sims_single_chunk):
     """test error handling in get_telescope_values method"""
     tel_id = 1
 
-    with HDF5MonitoringSource(
-        input_files=[calibpipe_camcalib_sims_single_chunk]
-    ) as source:
-        # Test error when monitoring type not available
-        with pytest.raises(KeyError, match="not available"):
-            source.get_telescope_values(
-                tel_id, None, TelescopeMonitoringType.TELESCOPE_POINTINGS
-            )
+    # Test error when monitoring type not available
+    with (
+        HDF5MonitoringSource(
+            input_files=[calibpipe_camcalib_sims_single_chunk]
+        ) as source,
+        pytest.raises(KeyError, match="not available"),
+    ):
+        source.get_telescope_values(
+            tel_id, None, TelescopeMonitoringType.TELESCOPE_POINTINGS
+        )
 
 
 @pytest.mark.parametrize(

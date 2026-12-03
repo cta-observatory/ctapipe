@@ -14,7 +14,7 @@ from traitlets.config import Configurable
 
 from .plugins import detect_and_import_plugins
 
-__all__ = ["non_abstract_children", "Component"]
+__all__ = ["Component", "non_abstract_children"]
 
 
 def find_config_in_hierarchy(parent, class_name, trait_name):
@@ -81,8 +81,6 @@ class AbstractConfigurableMeta(type(Configurable), ABCMeta):
     Metaclass to be able to make Component abstract
     see: https://stackoverflow.com/a/7314847/3838691
     """
-
-    pass
 
 
 class Component(Configurable, metaclass=AbstractConfigurableMeta):

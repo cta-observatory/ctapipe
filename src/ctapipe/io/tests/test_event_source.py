@@ -43,11 +43,11 @@ class DummyEventSource(EventSource):
 
     @property
     def scheduling_blocks(self):
-        return dict()
+        return {}
 
     @property
     def observation_blocks(self):
-        return dict()
+        return {}
 
     @property
     def datalevels(self):

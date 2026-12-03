@@ -9,7 +9,7 @@ from scipy.interpolate import interp1d
 from ..utils import get_table_dataset
 from ..utils.deprecation import deprecated
 
-__all__ = ["get_atmosphere_profile_table", "get_atmosphere_profile_functions"]
+__all__ = ["get_atmosphere_profile_functions", "get_atmosphere_profile_table"]
 
 
 @deprecated(

@@ -20,8 +20,8 @@ __all__ = [
     "FLUX_UNIT",
     "SPECTRA",
     "Spectra",
-    "spectrum_from_simulation_config",
     "spectrum_from_name",
+    "spectrum_from_simulation_config",
 ]
 
 ENERGY_FLUX_UNIT = (1 * u.erg / u.s / u.cm**2).unit

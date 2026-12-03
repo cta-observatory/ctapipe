@@ -13,7 +13,7 @@ from ..containers import HillasParametersContainer
 HILLAS_ATOL = np.finfo(np.float64).eps
 
 
-__all__ = ["hillas_parameters", "HillasParameterizationError"]
+__all__ = ["HillasParameterizationError", "hillas_parameters"]
 
 
 def camera_to_shower_coordinates(x, y, cog_x, cog_y, psi):

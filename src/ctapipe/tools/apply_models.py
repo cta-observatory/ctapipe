@@ -82,7 +82,7 @@ class ApplyModels(Tool):
         default_value=True,
     ).tag(config=True)
 
-    aliases = {
+    aliases = {  # noqa: RUF012
         ("i", "input"): "ApplyModels.input_url",
         ("r", "reconstructor"): "ApplyModels.reconstructor_paths",
         ("o", "output"): "ApplyModels.output_path",
@@ -90,7 +90,7 @@ class ApplyModels(Tool):
         "chunk-size": "ApplyModels.chunk_size",
     }
 
-    flags = {
+    flags = {  # noqa: RUF012
         **flag(
             "progress",
             "ProcessorTool.progress_bar",

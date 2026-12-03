@@ -135,7 +135,7 @@ def get_lower_level(l0, l1):
     if isinstance(l1, (str)):
         l1 = logging.getLevelName(l1)
 
-    return l0 if l0 < l1 else l1
+    return min(l1, l0)
 
 
 def get_default_logging(module="ctapipe"):

@@ -52,7 +52,7 @@ def compare_result(x, y):
 def compare_hillas(hillas1, hillas2):
     hillas1_dict = hillas1.as_dict()
     hillas2_dict = hillas2.as_dict()
-    for key in hillas1_dict.keys():
+    for key in hillas1_dict:
         compare_result(hillas1_dict[key], hillas2_dict[key])
 
 
@@ -140,7 +140,7 @@ def test_with_toy(prod5_lst):
             # make a toymodel shower model
             model = toymodel.Gaussian(x=x, y=y, width=width, length=length, psi=psi)
 
-            image, signal, noise = model.generate_image(
+            _image, signal, _noise = model.generate_image(
                 geom, intensity=intensity, nsb_level_pe=5, rng=rng
             )
 

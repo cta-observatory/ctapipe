@@ -61,13 +61,13 @@ def show_dilate(mask, times=1):
     for ii in range(times):
         m = dilate(geom, m)
     CameraDisplay(
-        geom, image=(m.astype(int) + mask.astype(int)), title="dilate{}".format(times)
+        geom, image=(m.astype(int) + mask.astype(int)), title=f"dilate{times}"
     )
 
 
 ######################################################################
 plt.figure(figsize=(18, 3))
 
-for ii in range(0, 6):
+for ii in range(6):
     plt.subplot(1, 7, ii + 1)
     show_dilate(cleanmask.copy(), times=ii)

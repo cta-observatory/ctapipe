@@ -20,17 +20,17 @@ from .sklearn import (
 from .stereo_combination import StereoCombiner, StereoMeanCombiner
 
 __all__ = [
-    "Reconstructor",
+    "CrossValidator",
+    "DispReconstructor",
+    "EnergyRegressor",
     "HillasGeometryReconstructor",
-    "ReconstructionProperty",
-    "ShowerProcessor",
+    "HillasIntersection",
     "HillasReconstructor",
     "ImPACTReconstructor",
-    "HillasIntersection",
-    "EnergyRegressor",
     "ParticleClassifier",
-    "DispReconstructor",
+    "ReconstructionProperty",
+    "Reconstructor",
+    "ShowerProcessor",
     "StereoCombiner",
     "StereoMeanCombiner",
-    "CrossValidator",
 ]

@@ -18,14 +18,14 @@ from .ring_fitter import (
 )
 
 __all__ = [
+    "chord_length",
+    "image_prediction",
+    "intensity_ratio_inside_ring",
+    "intersect_circle",
     "kundu_chaudhuri_circle_fit",
-    "taubin_circle_fit",
     "kundu_chaudhuri_taubin",
     "mean_squared_error",
-    "intensity_ratio_inside_ring",
     "ring_completeness",
     "ring_containment",
-    "image_prediction",
-    "intersect_circle",
-    "chord_length",
+    "taubin_circle_fit",
 ]

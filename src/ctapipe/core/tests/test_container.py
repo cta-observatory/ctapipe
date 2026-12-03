@@ -228,14 +228,13 @@ def test_container_brackets():
 
 def test_deprecated_field():
     with pytest.warns(DeprecationWarning, match="answer to all questions"):
+        field = DeprecatedField(-1, "The answer to all questions", reason="because")
 
-        class ExampleContainer(Container):
-            answer = DeprecatedField(
-                -1, "The answer to all questions", reason="because"
-            )
+    class ExampleContainer(Container):
+        answer = field
 
-        cont = ExampleContainer()
-        cont.answer = 6
+    cont = ExampleContainer()
+    cont.answer = 6
 
 
 def test_field_validation():

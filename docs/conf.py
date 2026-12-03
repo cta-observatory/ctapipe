@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # ctapipe documentation build configuration file, created by
 # sphinx-quickstart on Fri Jan  6 10:22:58 2017.
 #
@@ -339,7 +338,7 @@ html_theme_options = {
             "name": "CTAO",
             "url": "https://www.ctao.org/",
             "type": "url",
-            "icon": "https://www.ctao.org/wp-content/uploads/cropped-Favicon_CTAO_1-32x32.png",  # noqa: E501
+            "icon": "https://www.ctao.org/wp-content/uploads/cropped-Favicon_CTAO_1-32x32.png",
         },
     ],
     "announcement": """

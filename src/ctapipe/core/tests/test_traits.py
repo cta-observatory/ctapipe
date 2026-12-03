@@ -35,7 +35,7 @@ def test_path_allow_none_false():
 
     # accessing path is now an error
     with pytest.raises(TraitError):
-        c.path
+        _ = c.path
 
     # setting to None should also fail
     with pytest.raises(TraitError):
@@ -70,9 +70,8 @@ def test_path_exists():
     c1 = C1()
     c1.thepath = "non-existent-path-that-should-never-exist-not-even-by-accident"
 
-    with tempfile.NamedTemporaryFile() as f:
-        with pytest.raises(TraitError):
-            c1.thepath = f.name
+    with tempfile.NamedTemporaryFile() as f, pytest.raises(TraitError):
+        c1.thepath = f.name
 
     class C2(Component):
         thepath = Path(exists=True)
@@ -118,9 +117,8 @@ def test_path_directory_ok():
     with pytest.raises(TraitError):
         c.thepath = "lknasdlakndlandslknalkndslakndslkan"
 
-    with tempfile.TemporaryDirectory() as d:
-        with pytest.raises(TraitError):
-            c.thepath = d
+    with tempfile.TemporaryDirectory() as d, pytest.raises(TraitError):
+        c.thepath = d
 
     with tempfile.NamedTemporaryFile() as f:
         c.thepath = f.name
@@ -140,9 +138,8 @@ def test_path_file_ok():
     with tempfile.TemporaryDirectory() as d:
         c.thepath = d
 
-    with tempfile.NamedTemporaryFile() as f:
-        with pytest.raises(TraitError):
-            c.thepath = f.name
+    with tempfile.NamedTemporaryFile() as f, pytest.raises(TraitError):
+        c.thepath = f.name
 
 
 def test_path_pathlib():
@@ -225,7 +222,7 @@ def test_classes_with_traits():
         c = Int().tag(config=True)
 
     class MyTool(Tool):
-        classes = [CompB, CompC]
+        classes = [CompB, CompC]  # noqa: RUF012
 
     with_traits = classes_with_traits(MyTool)
     assert len(with_traits) == 4
@@ -240,8 +237,6 @@ def test_has_traits():
 
     class WithoutTraits(HasTraits):
         """a traits class that has no traits"""
-
-        pass
 
     class WithATrait(HasTraits):
         """a traits class that has a trait"""
@@ -383,7 +378,7 @@ def test_quantity_from_config(tmp_path):
     assert q.distance.unit == u.cm
 
     config = Config()
-    config.QuantityComponent.distance = dict(value=10, unit="m")
+    config.QuantityComponent.distance = {"value": 10, "unit": "m"}
     q = QuantityComponent(config=config)
     assert q.distance.value == 10.0
     assert q.distance.unit == u.m

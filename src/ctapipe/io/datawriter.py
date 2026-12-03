@@ -32,7 +32,7 @@ from .hdf5dataformat import SIMULATION_TELESCOPE_CONFIG_GROUP
 from .hdf5tableio import HDF5TableWriter
 from .tableio import FixedPointColumnTransform, TelListToMaskTransform
 
-__all__ = ["DataWriter", "DATA_MODEL_VERSION"]
+__all__ = ["DATA_MODEL_VERSION", "DataWriter"]
 
 tables.parameters.NODE_CACHE_SLOTS = 3000  # fixes problem with too many datasets
 
@@ -752,7 +752,7 @@ class DataWriter(Component):
         context_dict = {}
 
         for key, value in self.context_metadata.items():
-            key = " ".join(["CONTEXT", key])
+            key = f"CONTEXT {key}"
             context_dict[key] = value
 
         meta.write_to_hdf5(context_dict, self._writer.h5file)

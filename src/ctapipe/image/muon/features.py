@@ -1,4 +1,4 @@
-from typing import Sequence
+from collections.abc import Sequence
 
 import astropy.units as u
 import numpy as np
@@ -7,12 +7,12 @@ from astropy.units import Quantity
 from ...containers import MuonRingContainer
 
 __all__ = [
-    "mean_squared_error",
     "intensity_ratio_inside_ring",
+    "mean_squared_error",
+    "radial_light_distribution",
     "ring_completeness",
     "ring_containment",
     "ring_intensity_parameters",
-    "radial_light_distribution",
 ]
 
 

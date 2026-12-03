@@ -114,7 +114,7 @@ def weighted_mean_std_ufunc(
     valid_tel,
     indices,
     multiplicity,
-    weights=np.array([1]),
+    weights=None,
 ):
     """
     Calculate the weighted mean and standard deviation for each array event
@@ -142,8 +142,7 @@ def weighted_mean_std_ufunc(
     """
     n_array_events = len(multiplicity)
     # avoid numerical problems by very large or small weights
-    weights = weights / weights.max()
-
+    weights = 1.0 if weights is None else weights / weights.max()
     tel_values = tel_values[valid_tel]
     # astropy >=8.1 retains masked columns in boolean indexing
     # handle masked columns not supported by reduce ufuncs.

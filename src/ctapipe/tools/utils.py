@@ -25,9 +25,9 @@ LOG = logging.getLogger(__name__)
 
 __all__ = [
     "ArgparseFormatter",
-    "get_parser",
-    "get_installed_tools",
     "get_all_descriptions",
+    "get_installed_tools",
+    "get_parser",
 ]
 
 
@@ -35,8 +35,6 @@ class ArgparseFormatter(
     argparse.ArgumentDefaultsHelpFormatter, argparse.RawTextHelpFormatter
 ):
     """ArgumentParser formatter_class argument."""
-
-    pass
 
 
 def get_parser(function=None, description="N/A"):

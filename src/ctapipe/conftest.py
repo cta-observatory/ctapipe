@@ -1003,9 +1003,8 @@ def irf_events_table():
     tab = epp.make_empty_table()
 
     ids = ["obs_id", "event_id"]
-    unitless = set(
-        [colname for colname in tab.colnames if tab[colname].unit is None]
-    ) - set(ids)
+    unitless = {colname for colname in tab.colnames if tab[colname].unit is None}
+    unitless = unitless - set(ids)
     bulk = set(tab.colnames) - set(ids) - set(unitless)
 
     id_tab = QTable(

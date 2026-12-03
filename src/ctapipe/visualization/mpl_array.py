@@ -54,7 +54,7 @@ class ArrayDisplay:
         alpha=0.7,
         title=None,
         radius=None,
-        frame=GroundFrame(),
+        frame=None,
     ):
         try:
             import matplotlib.pyplot as plt
@@ -64,15 +64,14 @@ class ArrayDisplay:
         except ModuleNotFoundError:
             raise OptionalDependencyMissing("matplotlib") from None
 
-        self.frame = frame
+        self.frame = GroundFrame() if frame is None else frame
         self.subarray = subarray
         self.axes = axes or plt.gca()
 
         # get the telescope positions. If a new frame is set, this will
         # transform to the new frame.
-        self.tel_coords = subarray.tel_coords.transform_to(frame).cartesian
+        self.tel_coords = subarray.tel_coords.transform_to(self.frame).cartesian
         self.unit = self.tel_coords.x.unit
-        self.frame = frame
 
         # set up colors per telescope type
         tel_types = [str(tel) for tel in subarray.tels.values()]
@@ -140,7 +139,7 @@ class ArrayDisplay:
         self.axes.set_title(title)
         xunit = self.tel_coords.x.unit.to_string("latex")
         yunit = self.tel_coords.y.unit.to_string("latex")
-        xname, yname, _ = frame.get_representation_component_names().keys()
+        xname, yname, _ = self.frame.get_representation_component_names().keys()
         self.axes.set_xlabel(f"{xname} [{xunit}] $\\rightarrow$")
         self.axes.set_ylabel(f"{yname} [{yunit}] $\\rightarrow$")
         self._labels = []
@@ -292,7 +291,7 @@ class ArrayDisplay:
         rho = np.zeros(self.subarray.n_tels) * u.m
         rot_angle_ellipse = np.zeros(self.subarray.n_tels) * u.deg
 
-        for tel_id, params in hillas_dict.items():
+        for tel_id in hillas_dict:
             idx = self.subarray.tel_indices[tel_id]
             rho[idx] = u.Quantity(length, u.m)
 
@@ -332,7 +331,7 @@ class ArrayDisplay:
 
         r = np.array([-range, range])
 
-        for tel_id, params in hillas_dict.items():
+        for tel_id in hillas_dict:
             idx = self.subarray.tel_indices[tel_id]
             x_0 = coords[idx].x.to_value(u.m)
             y_0 = coords[idx].y.to_value(u.m)

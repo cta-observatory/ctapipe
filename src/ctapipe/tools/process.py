@@ -110,7 +110,7 @@ class ProcessorTool(Tool):
         default_value=[],
     ).tag(config=True)
 
-    aliases = {
+    aliases = {  # noqa: RUF012
         ("i", "input"): "EventSource.input_url",
         ("o", "output"): "DataWriter.output_path",
         ("t", "allowed-tels"): "EventSource.allowed_tels",
@@ -120,7 +120,7 @@ class ProcessorTool(Tool):
         "image-cleaner-type": "ImageProcessor.image_cleaner_type",
     }
 
-    flags = {
+    flags = {  # noqa: RUF012
         "overwrite": (
             {"DataWriter": {"overwrite": True}},
             "Overwrite output file if it exists",
@@ -345,10 +345,7 @@ class ProcessorTool(Tool):
     @property
     def should_compute_muon_parameters(self):
         """returns true if we should compute muon parameters info"""
-        if self.write.write_muon_parameters:
-            return True
-
-        return False
+        return bool(self.write.write_muon_parameters)
 
     def _write_processing_statistics(self):
         """write out the event selection stats, etc."""

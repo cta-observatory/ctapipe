@@ -332,8 +332,8 @@ class CameraDisplay:
             self.pixels.norm = norm
         else:
             raise ValueError(
-                "Unsupported norm: '{}', options are 'lin',"
-                "'log','symlog', or a matplotlib Normalize object".format(norm)
+                f"Unsupported norm: '{norm}', options are 'lin',"
+                "'log','symlog', or a matplotlib Normalize object"
             )
 
         self.update()
@@ -369,9 +369,7 @@ class CameraDisplay:
         image = np.asanyarray(image)
         if image.shape != self.geom.pix_x.shape:
             raise ValueError(
-                (
-                    "Image has a different shape {} than the given CameraGeometry {}"
-                ).format(image.shape, self.geom.pix_x.shape)
+                f"Image has a different shape {image.shape} than the given CameraGeometry {self.geom.pix_x.shape}"
             )
 
         self.pixels.set_array(np.ma.masked_invalid(image[self.mask]))

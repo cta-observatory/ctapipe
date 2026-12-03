@@ -221,7 +221,6 @@ class EventSource(Component):
         """
         Obtain the ObservationConfigurations from the EventSource, indexed by obs_id
         """
-        pass
 
     @property
     @abstractmethod
@@ -229,7 +228,6 @@ class EventSource(Component):
         """
         Obtain the ObservationConfigurations from the EventSource, indexed by obs_id
         """
-        pass
 
     @property
     @abstractmethod
@@ -352,7 +350,7 @@ class EventSource(Component):
                     return subcls
             except ModuleNotFoundError as e:
                 missing_deps[subcls] = e.module
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - continue checking other plugins
                 warnings.warn(f"{name}.is_compatible raised exception: {e}")
 
         # provide a more helpful error for non-existing input_url
@@ -415,4 +413,3 @@ class EventSource(Component):
 
         No-op by default. Should be overridden by sources needing a cleanup-step
         """
-        pass

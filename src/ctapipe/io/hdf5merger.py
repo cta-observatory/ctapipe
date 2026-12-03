@@ -444,10 +444,10 @@ class HDF5Merger(Component):
                     category=metadata.LegacyMetadataWarning,
                 )
                 return metadata.read_ctao_metadata(h5file)
-        except Exception:
+        except Exception as err:
             raise CannotMerge(
                 f"CTAO Reference meta not found in input file: {h5file.filename}"
-            )
+            ) from err
 
     def _check_can_merge(self, other, other_meta):
         """Validate metadata and required nodes before merging a file."""

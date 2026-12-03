@@ -100,10 +100,8 @@ def flatten_dict(y):
             for a in x:
                 flatten(x[a], name + a + ".")
         elif isinstance(x, list):
-            i = 0
-            for a in x:
+            for i, a in enumerate(x):
                 flatten(a, name + str(i) + ".")
-                i += 1
         else:
             out[name[:-1]] = x
 
@@ -112,7 +110,7 @@ def flatten_dict(y):
 
 
 ######################################################################
-d = dict(activity=p.provenance)
+d = {"activity": p.provenance}
 
 ######################################################################
 pprint(flatten_dict(d))

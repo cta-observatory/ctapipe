@@ -41,9 +41,9 @@ class TelescopeDescription:
     """
 
     __slots__ = (
+        "camera",
         "name",
         "optics",
-        "camera",
     )
 
     def __init__(

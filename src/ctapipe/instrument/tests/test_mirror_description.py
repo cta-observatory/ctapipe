@@ -140,20 +140,20 @@ def test_sst_two_mirrors(ssts_01_mirror_facets_path):
 
 
 def _mirror_kwargs(n=1, **kwargs):
-    defaults = dict(
-        mirror_id=np.ones(n, dtype=int),
-        facet_id=np.arange(1, n + 1),
-        x=np.zeros(n) * u.m,
-        y=np.zeros(n) * u.m,
-        z=np.zeros(n) * u.m,
-        nx=np.zeros(n),
-        ny=np.zeros(n),
-        nz=np.ones(n),
-        rotation_angle=np.zeros(n) * u.deg,
-        diameter=np.ones(n) * u.m,
-        mirror_shape=["HEXAGON"] * n,
-        focal_length=np.full(n, 28.0) * u.m,
-    )
+    defaults = {
+        "mirror_id": np.ones(n, dtype=int),
+        "facet_id": np.arange(1, n + 1),
+        "x": np.zeros(n) * u.m,
+        "y": np.zeros(n) * u.m,
+        "z": np.zeros(n) * u.m,
+        "nx": np.zeros(n),
+        "ny": np.zeros(n),
+        "nz": np.ones(n),
+        "rotation_angle": np.zeros(n) * u.deg,
+        "diameter": np.ones(n) * u.m,
+        "mirror_shape": ["HEXAGON"] * n,
+        "focal_length": np.full(n, 28.0) * u.m,
+    }
     defaults.update(kwargs)
     return defaults
 
@@ -192,16 +192,16 @@ def test_init_wrong_unit_type(argument, value, physical_type):
 def _optics_kwargs():
     from ctapipe.instrument.optics import ReflectorShape, SizeType
 
-    return dict(
-        name="test",
-        size_type=SizeType.LST,
-        reflector_shape=ReflectorShape.PARABOLIC,
-        n_mirrors=1,
-        n_mirror_tiles=198,
-        mirror_area=u.Quantity(386, u.m**2),
-        equivalent_focal_length=u.Quantity(28, u.m),
-        effective_focal_length=u.Quantity(29.3, u.m),
-    )
+    return {
+        "name": "test",
+        "size_type": SizeType.LST,
+        "reflector_shape": ReflectorShape.PARABOLIC,
+        "n_mirrors": 1,
+        "n_mirror_tiles": 198,
+        "mirror_area": u.Quantity(386, u.m**2),
+        "equivalent_focal_length": u.Quantity(28, u.m),
+        "effective_focal_length": u.Quantity(29.3, u.m),
+    }
 
 
 def _mirrors_to_table(mirrors):

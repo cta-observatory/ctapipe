@@ -3,7 +3,6 @@ Coordinates.
 """
 
 import warnings
-from typing import Type, Union
 
 from astropy.coordinates import (
     CIRS,
@@ -31,21 +30,21 @@ from .utils import (
 )
 
 __all__ = [
-    "TelescopeFrame",
     "CameraFrame",
-    "EngineeringCameraFrame",
-    "NominalFrame",
-    "GroundFrame",
-    "TiltedGroundFrame",
     "EastingNorthingFrame",
+    "EngineeringCameraFrame",
+    "GroundFrame",
     "MissingFrameAttributeWarning",
-    "project_to_ground",
-    "altaz_to_righthanded_cartesian",
-    "impact_distance",
-    "shower_impact_distance",
-    "get_point_on_shower_axis",
-    "altaz_to_nominal",
+    "NominalFrame",
+    "TelescopeFrame",
+    "TiltedGroundFrame",
     "altaz_to_icrs",
+    "altaz_to_nominal",
+    "altaz_to_righthanded_cartesian",
+    "get_point_on_shower_axis",
+    "impact_distance",
+    "project_to_ground",
+    "shower_impact_distance",
 ]
 
 
@@ -54,7 +53,7 @@ class MissingFrameAttributeWarning(Warning):
 
 
 def get_representation_component_names(
-    frame: Union[BaseCoordinateFrame, Type[BaseCoordinateFrame]],
+    frame: BaseCoordinateFrame | type[BaseCoordinateFrame],
 ):
     """
     Return the component names of a Frame (or SkyCoord)

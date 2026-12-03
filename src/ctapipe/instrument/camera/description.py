@@ -27,8 +27,8 @@ class CameraDescription:
     """
 
     __slots__ = (
-        "name",
         "geometry",
+        "name",
         "readout",
     )
 
@@ -99,9 +99,4 @@ class CameraDescription:
         return f"{self.name}"
 
     def __repr__(self):
-        return "{}(name={}, geometry={}, readout={})".format(
-            self.__class__.__name__,
-            self.name,
-            str(self.geometry),
-            str(self.readout),
-        )
+        return f"{self.__class__.__name__}(name={self.name}, geometry={self.geometry!s}, readout={self.readout!s})"

@@ -147,8 +147,8 @@ def display_event_with_annotated_hillas(
         color=length_color,
         fontsize=fontsize,
         fontweight="bold",
-        arrowprops=dict(arrowstyle="->", color=length_color, lw=2),
-        bbox=dict(boxstyle="round,pad=0.5", facecolor="black", alpha=1),
+        arrowprops={"arrowstyle": "->", "color": length_color, "lw": 2},
+        bbox={"boxstyle": "round,pad=0.5", "facecolor": "black", "alpha": 1},
     )
 
     # 4. Width axis (minor axis)
@@ -176,8 +176,8 @@ def display_event_with_annotated_hillas(
         color=width_color,
         fontsize=fontsize,
         fontweight="bold",
-        arrowprops=dict(arrowstyle="->", color=width_color, lw=2),
-        bbox=dict(boxstyle="round,pad=0.5", facecolor="black", alpha=1),
+        arrowprops={"arrowstyle": "->", "color": width_color, "lw": 2},
+        bbox={"boxstyle": "round,pad=0.5", "facecolor": "black", "alpha": 1},
     )
 
     # 5. Angle psi (orientation of major axis)
@@ -235,7 +235,7 @@ def display_event_with_annotated_hillas(
         color=angle_color,
         fontsize=fontsize,
         fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.5", facecolor="black", alpha=0.7),
+        bbox={"boxstyle": "round,pad=0.5", "facecolor": "black", "alpha": 0.7},
     )
 
     # 6. Radial distance r and angle phi from camera center
@@ -271,7 +271,7 @@ def display_event_with_annotated_hillas(
         color=radial_color,
         fontsize=10,
         fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.5", facecolor="black", alpha=0.7),
+        bbox={"boxstyle": "round,pad=0.5", "facecolor": "black", "alpha": 0.7},
     )
 
     # Annotate r
@@ -284,8 +284,8 @@ def display_event_with_annotated_hillas(
         color=radial_color,
         fontsize=fontsize,
         fontweight="bold",
-        arrowprops=dict(arrowstyle="->", color=radial_color, lw=2),
-        bbox=dict(boxstyle="round,pad=0.5", facecolor="black", alpha=0.7),
+        arrowprops={"arrowstyle": "->", "color": radial_color, "lw": 2},
+        bbox={"boxstyle": "round,pad=0.5", "facecolor": "black", "alpha": 0.7},
     )
 
     # Draw arc for phi angle
@@ -314,7 +314,7 @@ def display_event_with_annotated_hillas(
         color=radial_color,
         fontsize=fontsize,
         fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.5", facecolor="black", alpha=0.7),
+        bbox={"boxstyle": "round,pad=0.5", "facecolor": "black", "alpha": 0.7},
     )
 
     # Add reference x-axis line for angle measurement
@@ -353,7 +353,7 @@ def display_event_with_annotated_hillas(
         transform=ax.transAxes,
         fontsize=10,
         verticalalignment="top",
-        bbox=dict(boxstyle="round", facecolor="white", alpha=0.9),
+        bbox={"boxstyle": "round", "facecolor": "white", "alpha": 0.9},
         family="monospace",
     )
 

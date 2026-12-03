@@ -289,7 +289,7 @@ def test_selected_subarray(subarray_and_event_gamma_off_axis_500_gev):
     # remove telescopes 2 and 3 to see that HillasIntersection can work
     # with arbitrary telescope ids
     allowed_tels = {1, 4}
-    for tel_id in subarray.tel.keys():
+    for tel_id in subarray.tel:
         if tel_id not in allowed_tels:
             event.tel.pop(tel_id, None)
 

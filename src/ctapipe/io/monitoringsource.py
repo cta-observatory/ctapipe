@@ -225,4 +225,3 @@ class MonitoringSource(TelescopeComponent):
 
         No-op by default. Should be overridden by sources needing a cleanup-step
         """
-        pass

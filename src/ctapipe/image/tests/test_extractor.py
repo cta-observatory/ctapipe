@@ -1,3 +1,6 @@
+import gc
+import pickle
+import weakref
 from copy import deepcopy
 
 import astropy.units as u
@@ -108,7 +111,7 @@ def subarray_1_mst_fc(prod5_mst_flashcam, reference_location):
 
 
 def get_test_toymodel(subarray, minCharge=100, maxCharge=1000):
-    tel_id = list(subarray.tel.keys())[0]
+    tel_id = next(iter(subarray.tel.keys()))
     n_pixels = subarray.tel[tel_id].camera.geometry.n_pixels
     readout = subarray.tel[tel_id].camera.readout
     n_samples = readout.n_samples
@@ -149,7 +152,7 @@ def toymodel_mst_fc(subarray_1_mst_fc):
 
 
 def get_test_toymodel_gradient(subarray, minCharge=100, maxCharge=1000):
-    tel_id = list(subarray.tel.keys())[0]
+    tel_id = next(iter(subarray.tel.keys()))
     n_pixels = subarray.tel[tel_id].camera.geometry.n_pixels
     geometry = subarray.tel[tel_id].camera.geometry
     n_samples = 96
@@ -376,7 +379,7 @@ def test_integration_correction(subarray):
     sampled = reference_pulse_shape[0].reshape((n_ref_samples // 10, 10)).sum(-1) / 10
     full_integral = np.sum(sampled * sample_width_ns)
 
-    for window_start in range(0, sampled.size):
+    for window_start in range(sampled.size):
         for window_end in range(window_start + 1, sampled.size):
             window_width = window_end - window_start
             window_shift = sampled.argmax() - window_start
@@ -400,7 +403,7 @@ def test_integration_correction_outofbounds(subarray):
     sampled = reference_pulse_shape[0].reshape((n_ref_samples // 10, 10)).sum(-1) / 10
     full_integral = np.sum(sampled * sample_width_ns)
 
-    for window_start in range(0, sampled.size):
+    for window_start in range(sampled.size):
         for window_end in range(sampled.size, sampled.size + 20):
             window_width = window_end - window_start
             window_shift = sampled.argmax() - window_start
@@ -487,6 +490,21 @@ def test_integration_correction_off(Extractor, toymodels, request):
         for ichannel in range(dl1.image.shape[-2]):
             assert np.all(dl1.image[ichannel] <= true_charge)
             assert_allclose(dl1.peak_time[ichannel], true_time, rtol=0.1)
+
+
+def test_correction_cache_lifetime(subarray):
+    extractor = FixedWindowSum(subarray)
+    correction = extractor._cached_correction(1)
+    assert extractor._cached_correction(1) is correction
+
+    restored = pickle.loads(pickle.dumps(extractor))
+    assert restored._cached_correction.cache_info().currsize == 0
+    assert_allclose(restored._cached_correction(1), correction)
+
+    ref = weakref.ref(extractor)
+    del extractor
+    gc.collect()
+    assert ref() is None
 
 
 def test_fixed_window_sum(toymodel):

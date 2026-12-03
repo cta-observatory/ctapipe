@@ -6,6 +6,8 @@ We are just not creating a metaclass and a factory but directly building the
 corresponding class.
 """
 
+from typing import ClassVar
+
 import astropy.units as u
 from astropy.coordinates import (
     AltAz,
@@ -48,7 +50,7 @@ class NominalFrame(BaseCoordinateFrame):
         Location of the telescope
     """
 
-    frame_specific_representation_info = {
+    frame_specific_representation_info: ClassVar = {
         UnitSphericalRepresentation: [
             RepresentationMapping("lon", "fov_lon"),
             RepresentationMapping("lat", "fov_lat"),

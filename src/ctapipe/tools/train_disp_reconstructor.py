@@ -72,7 +72,7 @@ class TrainDispReconstructor(Tool):
         ),
     ).tag(config=True)
 
-    aliases = {
+    aliases = {  # noqa: RUF012
         ("i", "input"): "TableLoader.input_url",
         ("o", "output"): "BagItWriter.output_path",
         "n-events": "TrainDispReconstructor.n_events",
@@ -80,7 +80,7 @@ class TrainDispReconstructor(Tool):
         "cv-output": "CrossValidator.output_path",
     }
 
-    classes = [TableLoader, DispReconstructor, CrossValidator, BagItWriter]
+    classes = [TableLoader, DispReconstructor, CrossValidator, BagItWriter]  # noqa: RUF012
 
     def setup(self):
         """

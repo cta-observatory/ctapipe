@@ -3,28 +3,28 @@ Charge extraction algorithms to reduce the image to one value per pixel
 """
 
 __all__ = [
-    "ImageExtractor",
+    "BaselineSubtractedNeighborPeakWindowSum",
+    "FixedWindowSum",
     "FlashCamExtractor",
     "FullWaveformSum",
-    "FixedWindowSum",
     "GlobalPeakWindowSum",
+    "ImageExtractor",
     "LocalPeakWindowSum",
-    "SlidingWindowMaxSum",
     "NeighborPeakWindowSum",
-    "BaselineSubtractedNeighborPeakWindowSum",
+    "SlidingWindowMaxSum",
     "TwoPassWindowSum",
     "VarianceExtractor",
     "extract_around_peak",
     "extract_sliding_window",
+    "integration_correction",
     "neighbor_average_maximum",
     "subtract_baseline",
-    "integration_correction",
 ]
 
 
 from abc import abstractmethod
 from collections.abc import Callable
-from functools import lru_cache
+from functools import cached_property, lru_cache
 
 import astropy.units as u
 import numpy as np
@@ -349,9 +349,9 @@ def integration_correction(
         )
         n_samples = sampled_pulse.size
         start = sampled_pulse.argmax() - window_shift
-        start = start if start >= 0 else 0
+        start = max(start, 0)
         end = start + window_width
-        end = end if end < n_samples else n_samples
+        end = min(n_samples, end)
         if start >= end:
             continue
 
@@ -362,6 +362,8 @@ def integration_correction(
 
 
 class ImageExtractor(TelescopeComponent):
+    _correction_cache_size = 128
+
     def __init__(self, subarray, config=None, parent=None, **kwargs):
         """
         Base component to handle the extraction of charge and pulse time
@@ -395,14 +397,24 @@ class ImageExtractor(TelescopeComponent):
             for tel_id, telescope in subarray.tel.items()
         }
 
+    @cached_property
+    def _cached_correction(self):
+        return lru_cache(maxsize=self._correction_cache_size)(
+            self._calculate_correction
+        )
+
+    def __getstate__(self):
+        state = super().__getstate__()
+        state.pop("_cached_correction", None)
+        return state
+
     def _calculate_correction(self, tel_id):
         """
         Calculate the correction for the extracted charge such that the value
         returned would equal 1 for a noise-less unit pulse. `ImageExtractor` types
         calculating corrections need to overwrite this method.
 
-        This method should be decorated with @lru_cache to ensure it is only
-        calculated once per telescope.
+        Each extractor caches its integration corrections on first use.
 
         Parameters
         ----------
@@ -415,7 +427,6 @@ class ImageExtractor(TelescopeComponent):
         Has size n_channels, as a different correction value might be required
         for different gain channels.
         """
-        pass
 
     @staticmethod
     def _apply_correction(charge, correction, selected_gain_channel):
@@ -500,7 +511,6 @@ class FixedWindowSum(ImageExtractor):
         default_value=True, help="Apply the integration window correction"
     ).tag(config=True)
 
-    @lru_cache(maxsize=128)
     def _calculate_correction(self, tel_id):
         readout = self.subarray.tel[tel_id].camera.readout
         return integration_correction(
@@ -522,7 +532,7 @@ class FixedWindowSum(ImageExtractor):
             self.sampling_rate_ghz[tel_id],
         )
         if self.apply_integration_correction.tel[tel_id]:
-            correction = self._calculate_correction(tel_id=tel_id)
+            correction = self._cached_correction(tel_id=tel_id)
             charge = self._apply_correction(charge, correction, selected_gain_channel)
 
         # reduce dimensions for gain selected data to (n_pixels, )
@@ -568,7 +578,6 @@ class GlobalPeakWindowSum(ImageExtractor):
         ),
     ).tag(config=True)
 
-    @lru_cache(maxsize=128)
     def _calculate_correction(self, tel_id):
         readout = self.subarray.tel[tel_id].camera.readout
         return integration_correction(
@@ -609,7 +618,7 @@ class GlobalPeakWindowSum(ImageExtractor):
             self.sampling_rate_ghz[tel_id],
         )
         if self.apply_integration_correction.tel[tel_id]:
-            correction = self._calculate_correction(tel_id=tel_id)
+            correction = self._cached_correction(tel_id=tel_id)
             charge = self._apply_correction(charge, correction, selected_gain_channel)
 
         # reduce dimensions for gain selected data to (n_pixels, )
@@ -640,7 +649,6 @@ class LocalPeakWindowSum(ImageExtractor):
         default_value=True, help="Apply the integration window correction"
     ).tag(config=True)
 
-    @lru_cache(maxsize=128)
     def _calculate_correction(self, tel_id):
         readout = self.subarray.tel[tel_id].camera.readout
         return integration_correction(
@@ -663,7 +671,7 @@ class LocalPeakWindowSum(ImageExtractor):
             self.sampling_rate_ghz[tel_id],
         )
         if self.apply_integration_correction.tel[tel_id]:
-            correction = self._calculate_correction(tel_id=tel_id)
+            correction = self._cached_correction(tel_id=tel_id)
             charge = self._apply_correction(charge, correction, selected_gain_channel)
 
         # reduce dimensions for gain selected data to (n_pixels, )
@@ -687,21 +695,18 @@ class SlidingWindowMaxSum(ImageExtractor):
         default_value=True, help="Apply the integration window correction"
     ).tag(config=True)
 
-    @lru_cache(maxsize=128)
     def _calculate_correction(self, tel_id):
         readout = self.subarray.tel[tel_id].camera.readout
 
         # compute the number of slices to integrate in the pulse template
-        width_shape = int(
-            round(
-                (
-                    self.window_width.tel[tel_id]
-                    / readout.sampling_rate
-                    / readout.reference_pulse_sample_width
-                )
-                .to("")
-                .value
+        width_shape = round(
+            (
+                self.window_width.tel[tel_id]
+                / readout.sampling_rate
+                / readout.reference_pulse_sample_width
             )
+            .to("")
+            .value
         )
 
         n_channels = len(readout.reference_pulse_shape)
@@ -725,7 +730,7 @@ class SlidingWindowMaxSum(ImageExtractor):
         )
 
         if self.apply_integration_correction.tel[tel_id]:
-            correction = self._calculate_correction(tel_id=tel_id)
+            correction = self._cached_correction(tel_id=tel_id)
             charge = self._apply_correction(charge, correction, selected_gain_channel)
 
         # reduce dimensions for gain selected data to (n_pixels, )
@@ -762,7 +767,6 @@ class NeighborPeakWindowSum(ImageExtractor):
         default_value=True, help="Apply the integration window correction"
     ).tag(config=True)
 
-    @lru_cache(maxsize=128)
     def _calculate_correction(self, tel_id):
         readout = self.subarray.tel[tel_id].camera.readout
         return integration_correction(
@@ -794,7 +798,7 @@ class NeighborPeakWindowSum(ImageExtractor):
         )
 
         if self.apply_integration_correction.tel[tel_id]:
-            correction = self._calculate_correction(tel_id=tel_id)
+            correction = self._cached_correction(tel_id=tel_id)
             charge = self._apply_correction(charge, correction, selected_gain_channel)
 
         # reduce dimensions for gain selected data to (n_pixels, )
@@ -892,6 +896,8 @@ class TwoPassWindowSum(ImageExtractor):
         allow_none=True,
     ).tag(config=True)
 
+    _correction_cache_size = 4096
+
     def __init__(self, subarray, **kwargs):
         super().__init__(subarray=subarray, **kwargs)
         self.telescope_frame_geometries = {
@@ -907,7 +913,6 @@ class TwoPassWindowSum(ImageExtractor):
                 parent=self,
             )
 
-    @lru_cache(maxsize=4096)
     def _calculate_correction(self, tel_id, width, shift):
         """Obtain the correction for the integration window specified for each
         pixel.
@@ -1008,7 +1013,7 @@ class TwoPassWindowSum(ImageExtractor):
 
         # Get integration correction factors
         if self.apply_integration_correction.tel[tel_id]:
-            correction = self._calculate_correction(tel_id, window_width, window_shift)
+            correction = self._cached_correction(tel_id, window_width, window_shift)
         else:
             correction = np.ones(waveforms.shape[0])
 
@@ -1237,15 +1242,15 @@ class TwoPassWindowSum(ImageExtractor):
         if self.apply_integration_correction.tel[tel_id]:
             # Modify integration correction factors only for non-core pixels
             # now we compute 3 corrections for the default, before, and after cases:
-            correction = self._calculate_correction(
+            correction = self._cached_correction(
                 tel_id, window_width_default, window_shift_default
             )[selected_gain_channel][mask_2nd_pass]
 
-            correction_before = self._calculate_correction(
+            correction_before = self._cached_correction(
                 tel_id, window_width_before, window_shift_before
             )[selected_gain_channel][mask_2nd_pass]
 
-            correction_after = self._calculate_correction(
+            correction_after = self._cached_correction(
                 tel_id, window_width_after, window_shift_after
             )[selected_gain_channel][mask_2nd_pass]
 
@@ -1388,7 +1393,7 @@ def deconvolution_parameters(
             f"camera sampling time (got {camera_sample_width_nsec} ns); need a reference single p.e. pulse shape with "
             "finer sampling!"
         )
-    avg_step = int(round(camera_sample_width_nsec / ref_sample_width_nsec))
+    avg_step = round(camera_sample_width_nsec / ref_sample_width_nsec)
 
     pole_zeros = []  # avg. pole-zero deconvolution parameters
     for ref_pulse_shape in ref_pulse_shapes:

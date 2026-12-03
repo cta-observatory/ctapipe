@@ -2,6 +2,7 @@
 
 from enum import Enum, auto
 from functools import partial
+from typing import ClassVar
 
 from astropy import units as u
 from astropy.coordinates import angular_separation
@@ -18,13 +19,13 @@ from ..core import (
 __all__ = ["EventPreprocessor"]
 
 
-from typing import Callable
+from collections.abc import Callable
 
 
 class FeatureSetRegistry:
     """Registry for custom feature set configurations."""
 
-    _registry = {}
+    _registry: ClassVar = {}
 
     @classmethod
     def register(cls, name: str):

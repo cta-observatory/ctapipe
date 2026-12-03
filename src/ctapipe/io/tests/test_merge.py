@@ -488,11 +488,13 @@ def test_duplicated_obs_ids(tmp_path, dl2_shower_geometry_file):
     with HDF5Merger(output, overwrite=True) as merger:
         merger(dl2_shower_geometry_file)
 
-    with HDF5Merger(output, append=True) as merger:
-        with pytest.raises(
+    with (
+        HDF5Merger(output, append=True) as merger,
+        pytest.raises(
             CannotMerge, match="Input file .* contains obs_ids already included"
-        ):
-            merger(dl2_shower_geometry_file)
+        ),
+    ):
+        merger(dl2_shower_geometry_file)
 
 
 def test_monitoring_traiterror(tmp_path, calibpipe_camcalib_sims_single_chunk):

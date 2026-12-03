@@ -10,7 +10,7 @@ TODO:
 """
 
 import numpy as np
-import numpy.ma as ma
+from numpy import ma
 from scipy.ndimage import map_coordinates
 from scipy.spatial import Delaunay
 
@@ -211,7 +211,7 @@ class UnstructuredInterpolator:
         -------
         ndarray: output from member function
         """
-        outputs = list()
+        outputs = []
         shape = point_num.shape
 
         three_dim = False
@@ -222,8 +222,7 @@ class UnstructuredInterpolator:
             first_index = first_index.ravel()
             three_dim = True
 
-        num = 0
-        for pt in point_num.ravel():
+        for num, pt in enumerate(point_num.ravel()):
             cls = self.values[pt]
             cls_function = getattr(cls, self._function_name)
             pt = eval_points
@@ -231,7 +230,6 @@ class UnstructuredInterpolator:
                 pt = eval_points[first_index[num]]
 
             outputs.append(cls_function(pt))
-            num += 1
 
         outputs = np.array(outputs)
         new_shape = (*shape, *outputs.shape[1:])

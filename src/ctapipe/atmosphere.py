@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 """Atmosphere density models and functions to transform between column density
 (X in grammage units) and height (meters) units.
 
@@ -26,8 +24,8 @@ from .compat import COPY_IF_NEEDED
 __all__ = [
     "AtmosphereDensityProfile",
     "ExponentialAtmosphereDensityProfile",
-    "TableAtmosphereDensityProfile",
     "FiveLayerAtmosphereDensityProfile",
+    "TableAtmosphereDensityProfile",
 ]
 
 SUPPORTED_TABLE_VERSIONS = {
@@ -341,10 +339,10 @@ class TableAtmosphereDensityProfile(AtmosphereDensityProfile):
         )
         height_km = self.table["height"].to_value(u.km)
 
-        interp_kwargs = dict(
-            kind="cubic",
-            bounds_error=False,
-        )
+        interp_kwargs = {
+            "kind": "cubic",
+            "bounds_error": False,
+        }
         self._density_interp = interp1d(
             height_km, log_density, fill_value=(np.nan, -np.inf), **interp_kwargs
         )
@@ -464,7 +462,7 @@ class FiveLayerAtmosphereDensityProfile(AtmosphereDensityProfile):
         self._d_funcs.insert(0, partial(_nan_func, unit=DENSITY_UNIT))
 
     @classmethod
-    def from_array(cls, array: np.ndarray, metadata: dict = None):
+    def from_array(cls, array: np.ndarray, metadata: dict | None = None):
         """construct from a 5x5 array as provided by eventio"""
 
         if metadata is None:
@@ -481,10 +479,10 @@ class FiveLayerAtmosphereDensityProfile(AtmosphereDensityProfile):
         )
 
         table.meta.update(
-            dict(
-                TAB_VER=1,
-                TAB_TYPE="ctapipe.atmosphere.FiveLayerAtmosphereDensityProfile",
-            )
+            {
+                "TAB_VER": 1,
+                "TAB_TYPE": "ctapipe.atmosphere.FiveLayerAtmosphereDensityProfile",
+            }
         )
         return cls(table)
 

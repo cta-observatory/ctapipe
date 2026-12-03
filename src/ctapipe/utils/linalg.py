@@ -2,7 +2,7 @@ import numpy as np
 from astropy.coordinates import Angle
 from numpy import cos, sin
 
-__all__ = ["rotation_matrix_2d", "length", "normalise", "angle"]
+__all__ = ["angle", "length", "normalise", "rotation_matrix_2d"]
 
 
 def rotation_matrix_2d(angle):

@@ -21,7 +21,7 @@ from .tableio import (
     TimeColumnTransform,
 )
 
-__all__ = ["HDF5TableWriter", "HDF5TableReader", "split_h5path"]
+__all__ = ["HDF5TableReader", "HDF5TableWriter", "split_h5path"]
 
 PYTABLES_TYPE_MAP = {
     "float": tables.Float64Col,
@@ -347,9 +347,8 @@ class HDF5TableWriter(TableWriter):
     def _setup_column_meta(self, table_name, name, pos, field, meta):
         # add meta fields of transform
         transform = self._transforms[table_name].get(name)
-        if transform is not None:
-            if hasattr(transform, "get_meta"):
-                meta.update(transform.get_meta(pos))
+        if transform is not None and hasattr(transform, "get_meta"):
+            meta.update(transform.get_meta(pos))
 
         # add original field name name, without prefix
         meta[f"CTAFIELD_{pos}_NAME"] = field.name
@@ -539,7 +538,7 @@ class HDF5TableReader(TableReader):
         self._meta = {}
         kwargs.update(mode="r")
 
-        if isinstance(filename, str) or isinstance(filename, PurePath):
+        if isinstance(filename, (str, PurePath)):
             self.open(filename, **kwargs)
         elif isinstance(filename, tables.File):
             self._h5file = filename

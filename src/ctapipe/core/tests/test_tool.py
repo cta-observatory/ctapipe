@@ -132,7 +132,7 @@ def test_tool_html_rep(tmp_path):
 
         userparam = Float(5.0, help="parameter").tag(config=True)
 
-        classes = [MyComponent]
+        classes = [MyComponent]  # noqa: RUF012
 
         def setup(self):
             self.comp = MyComponent(parent=self)
@@ -274,7 +274,7 @@ def test_tool_command_line_precedence():
         description = "test"
         userparam = Float(5.0, help="parameter").tag(config=True)
 
-        classes = [SubComponent]
+        classes = [SubComponent]  # noqa: RUF012
         aliases = Dict({"component_param": "SubComponent.component_param"})
 
         def setup(self):
@@ -508,7 +508,7 @@ def test_exit_stack():
             self.manager = self.enter_context(TestManager())
 
         def start(self):
-            raise Exception("Failed")
+            raise RuntimeError("Failed")
 
     tool = FailTool()
     assert run_tool(tool, raises=False) == 1
@@ -661,7 +661,7 @@ def test_exit_status_interrupted(tmp_path):
 
     provenance_path = tmp_path / "provlog.json"
     args = [f"--provenance-log={provenance_path}", "--log-level=INFO"]
-    process = Process(target=run_tool, args=(tool, args), kwargs=dict(raises=False))
+    process = Process(target=run_tool, args=(tool, args), kwargs={"raises": False})
     process.start()
     barrier.wait()
 
@@ -721,7 +721,7 @@ def test_tool_in_tool():
         param1 = traits.Int(12).tag(config=True)
         filename = traits.Unicode().tag(config=True)
 
-        classes = [
+        classes = [  # noqa: RUF012
             InnerTool,
         ]
 

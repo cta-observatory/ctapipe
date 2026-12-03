@@ -34,5 +34,5 @@ def subset_dtype(dtype, names):
     offsets = [dtype.fields[name][1] for name in names]
     itemsize = dtype.itemsize
     return np.dtype(
-        dict(names=names, formats=formats, offsets=offsets, itemsize=itemsize)
+        {"names": names, "formats": formats, "offsets": offsets, "itemsize": itemsize}
     )
