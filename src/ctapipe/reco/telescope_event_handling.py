@@ -3,6 +3,7 @@
 from collections import namedtuple
 
 import numpy as np
+from astropy.utils.masked import MaskedNDArray
 from numba import njit, uint64
 
 from ctapipe.core.env import CTAPIPE_DISABLE_NUMBA_CACHE
@@ -142,7 +143,14 @@ def weighted_mean_std_ufunc(
     n_array_events = len(multiplicity)
     # avoid numerical problems by very large or small weights
     weights = weights / weights.max()
+
     tel_values = tel_values[valid_tel]
+    # astropy >=8.1 retains masked columns in boolean indexing
+    # handle masked columns not supported by reduce ufuncs.
+    # Assume that valid_tel results in only unmasked entries selected
+    if isinstance(tel_values, MaskedNDArray):
+        tel_values = tel_values.filled(np.nan)
+
     indices = indices[valid_tel]
 
     sum_prediction = _grouped_add(
