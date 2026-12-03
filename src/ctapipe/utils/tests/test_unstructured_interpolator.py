@@ -31,12 +31,13 @@ def test_linear_nd():
     LinearNDInterpolator, so lets test that
     """
 
+    rng = np.random.default_rng(0)
     # First set up 4 grid points and fill them randomly
     interpolation_points = {
-        (0, 0): np.random.rand(2, 2),
-        (0, 1): np.random.rand(2, 2),
-        (1, 0): np.random.rand(2, 2),
-        (1, 1): np.random.rand(2, 2),
+        (0, 0): rng.random((2, 2)),
+        (0, 1): rng.random((2, 2)),
+        (1, 0): rng.random((2, 2)),
+        (1, 1): rng.random((2, 2)),
     }
 
     # Create UnstructuredInterpolator and LinearNDInterpolator with these points
@@ -48,7 +49,7 @@ def test_linear_nd():
     )
 
     # Create some random coordinates in this space
-    points = np.random.rand(10, 2)
+    points = rng.random((10, 2))
     # And interpolate...
     interpolated_points = interpolator(points)
     linear_nd_points = linear_nd(points)
@@ -62,12 +63,13 @@ def test_remember_last():
     Check we get the same answer when using masked arrays
     """
 
+    rng = np.random.default_rng(0)
     # First set up 4 grid points and fill them randomly
     interpolation_points = {
-        (0, 0): np.random.rand(2, 2),
-        (0, 1): np.random.rand(2, 2),
-        (1, 0): np.random.rand(2, 2),
-        (1, 1): np.random.rand(2, 2),
+        (0, 0): rng.random((2, 2)),
+        (0, 1): rng.random((2, 2)),
+        (1, 0): rng.random((2, 2)),
+        (1, 1): rng.random((2, 2)),
     }
 
     # Create UnstructuredInterpolator and LinearNDInterpolator with these points
@@ -77,7 +79,7 @@ def test_remember_last():
         remember_last=True,
     )
     # Create some random coordinates in this space
-    random_nums = np.random.rand(2, 2)
+    random_nums = rng.random((2, 2))
     points_mask = ma.masked_array(random_nums, mask=[[True, False], [True, False]])
 
     # And interpolate...
@@ -93,12 +95,13 @@ def test_masked_input():
     Now lets test how well this all works if we pass a masked input
     """
 
+    rng = np.random.default_rng(0)
     # First set up 4 grid points and fill them randomly
     interpolation_points = {
-        (0, 0): np.random.rand(2, 2),
-        (0, 1): np.random.rand(2, 2),
-        (1, 0): np.random.rand(2, 2),
-        (1, 1): np.random.rand(2, 2),
+        (0, 0): rng.random((2, 2)),
+        (0, 1): rng.random((2, 2)),
+        (1, 0): rng.random((2, 2)),
+        (1, 1): rng.random((2, 2)),
     }
 
     # Create UnstructuredInterpolator and LinearNDInterpolator with these points
@@ -112,7 +115,7 @@ def test_masked_input():
     )
 
     # Create some random coordinates in this space
-    points = np.random.rand(10, 2)
+    points = rng.random((10, 2))
     # And interpolate...
     interpolator(points)
     interpolated_points = interpolator(points)
@@ -133,7 +136,8 @@ def test_class_output():
 
     x = np.linspace(0, 1, 11)
     # Create a bunch of random numbers to interpolate between
-    rand_numbers = np.random.rand(4, 11, 11)
+    rng = np.random.default_rng(0)
+    rand_numbers = rng.random((4, 11, 11))
 
     # Create input for UnstructuredInterpolator
     interpolation_points = {
@@ -144,8 +148,8 @@ def test_class_output():
     }
 
     # Create some random points to evaluate our interpolators
-    pts1 = np.random.rand(1, 2)
-    pts2 = np.random.rand(10, 2)
+    pts1 = rng.random((1, 2))
+    pts2 = rng.random((10, 2))
 
     interpolator = UnstructuredInterpolator(
         list(interpolation_points.keys()),

@@ -59,7 +59,8 @@ def test_camera_image(example_event, example_subarray, tmp_path):
     display = CameraDisplay(geom, image)
     assert np.all(display.image == image)
 
-    display.image = np.random.normal(size=geom.n_pixels)
+    rng = np.random.default_rng(0)
+    display.image = rng.normal(size=geom.n_pixels)
     assert np.all(display.image == image)
 
     display.highlight_pixels(display.image > 0)
@@ -100,7 +101,8 @@ def test_cameras(camera_geometry, tmp_path):
     """Test for all known camera geometries"""
     from ctapipe.visualization.bokeh import CameraDisplay
 
-    image = np.random.normal(size=len(camera_geometry))
+    rng = np.random.default_rng(0)
+    image = rng.normal(size=len(camera_geometry))
     display = CameraDisplay(camera_geometry, image)
 
     output_path = tmp_path / "test.html"
