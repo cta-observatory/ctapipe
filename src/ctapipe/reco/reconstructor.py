@@ -77,6 +77,23 @@ class StereoQualityQuery(QualityQuery):
     ).tag(config=True)
 
 
+class StereoTableQualityQuery(QualityQuery):
+    """Select telescope-event rows for stereo reconstruction using DL1 columns.
+
+    The default criteria mirror :class:`StereoQualityQuery` for event containers.
+    Expressions refer to table columns such as ``hillas_intensity``.
+    """
+
+    quality_criteria = List(
+        default_value=[
+            ("> 50 phe", "hillas_intensity > 50"),
+            ("Positive width", "hillas_width > 0"),
+            ("> 3 pixels", "morphology_n_pixels > 3"),
+        ],
+        help=QualityQuery.quality_criteria.help,
+    ).tag(config=True)
+
+
 class Reconstructor(TelescopeComponent):
     """
     This is the base class from which all reconstruction

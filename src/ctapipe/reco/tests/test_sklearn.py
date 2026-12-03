@@ -8,7 +8,7 @@ from traitlets.config import Config
 
 from ctapipe.containers import CoordinateFrameType
 from ctapipe.core import Component
-from ctapipe.reco import EnergyRegressor, ParticleClassifier
+from ctapipe.reco import EnergyRegressor, ParticleClassifier, StereoDispCombiner
 from ctapipe.reco.reconstructor import ReconstructionProperty
 from ctapipe.reco.sklearn import DispReconstructor
 
@@ -102,6 +102,31 @@ def test_model_init(example_subarray):
     assert isinstance(clf, RandomForestClassifier)
     assert clf.n_estimators == 20
     assert clf.max_depth == 15
+
+
+@pytest.mark.parametrize("min_ang_diff", [None, 1 * u.deg])
+def test_disp_reconstructor_with_stereo_disp_combiner(
+    subarray_prod5_paranal, tmp_path, min_ang_diff
+):
+    config = Config()
+    if min_ang_diff is not None:
+        config.StereoDispCombiner.min_ang_diff = min_ang_diff
+
+    reconstructor = DispReconstructor(
+        subarray_prod5_paranal,
+        norm_cls="ExtraTreesRegressor",
+        sign_cls="ExtraTreesClassifier",
+        stereo_combiner_cls="StereoDispCombiner",
+        config=config,
+    )
+
+    path = tmp_path / "disp.zip"
+    reconstructor.write(path)
+    combiner = DispReconstructor.read(path).stereo_combiner
+    assert isinstance(combiner, StereoDispCombiner)
+    assert combiner.has_trait("property")
+    assert combiner.property is ReconstructionProperty.GEOMETRY
+    assert combiner.min_ang_diff == min_ang_diff
 
 
 @pytest.mark.parametrize("model_cls", ["LinearRegression", "RandomForestRegressor"])
