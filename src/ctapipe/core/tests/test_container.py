@@ -41,6 +41,24 @@ def test_prefix():
     assert c3.prefix == "c3"
 
 
+@pytest.mark.parametrize(
+    ("prefix", "expected"),
+    [
+        (None, ["example_a", "example_b"]),
+        ("custom", ["custom_a", "custom_b"]),
+        ("", ["a", "b"]),
+    ],
+)
+def test_keys(prefix, expected):
+    class ExampleContainer(Container):
+        a = Field(None)
+        b = Field(None)
+
+    container = ExampleContainer(prefix=prefix)
+    assert list(container.keys()) == ["a", "b"]
+    assert list(container.keys(add_prefix=True)) == expected
+
+
 def test_inheritance():
     class ExampleContainer(Container):
         a = Field(None)

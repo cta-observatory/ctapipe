@@ -491,9 +491,12 @@ class Container(metaclass=ContainerMeta):
 
         return ((self.prefix + "_" + k, getattr(self, k)) for k in self.fields.keys())
 
-    def keys(self):
-        """Get the keys of the container"""
-        return self.fields.keys()
+    def keys(self, add_prefix=False):
+        """Get field names, optionally prepending the container's nonempty prefix."""
+        if not add_prefix or self.prefix == "":
+            return self.fields.keys()
+
+        return (self.prefix + "_" + k for k in self.fields)
 
     def values(self):
         """Get the values of the container"""
