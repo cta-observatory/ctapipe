@@ -764,7 +764,8 @@ def test_global_peak_window_sum_with_pixel_fraction(subarray):
     selected_gain_channel = np.zeros(n_pixels, dtype=np.uint8)
 
     bright_pixels = np.zeros(n_pixels, dtype=bool)
-    bright_pixels[np.random.choice(n_pixels, size=int(0.1 * n_pixels))] = True
+    rng = np.random.default_rng(0)
+    bright_pixels[rng.choice(n_pixels, size=int(0.1 * n_pixels))] = True
 
     # signal in dim pixels is in slice 10, signal in bright pixels is in slice 30
     waveforms = np.zeros((1, n_pixels, 50), dtype="float64")

@@ -30,7 +30,8 @@ def test_h5_file(tmp_path_factory):
 
     r0 = TelescopeR0Container()
     shower = SimulatedShowerContainer()
-    r0.waveform = np.random.uniform(size=(50, 10))
+    rng = np.random.default_rng(0)
+    r0.waveform = rng.uniform(size=(50, 10))
     r0.meta["test_attribute"] = 3.14159
     r0.meta["date"] = "2020-10-10"
 
@@ -38,10 +39,10 @@ def test_h5_file(tmp_path_factory):
         path, group_name="R0", filters=tables.Filters(complevel=7)
     ) as writer:
         for _ in range(100):
-            r0.waveform[:] = np.random.uniform(size=(50, 10))
-            shower.energy = 10 ** np.random.uniform(1, 2) * u.TeV
-            shower.core_x = np.random.uniform(-1, 1) * u.m
-            shower.core_y = np.random.uniform(-1, 1) * u.m
+            r0.waveform[:] = rng.uniform(size=(50, 10))
+            shower.energy = 10 ** rng.uniform(1, 2) * u.TeV
+            shower.core_x = rng.uniform(-1, 1) * u.m
+            shower.core_y = rng.uniform(-1, 1) * u.m
 
             writer.write("tel_001", r0)
             writer.write("tel_002", r0)  # write a second table too
@@ -327,11 +328,12 @@ def test_write_containers(tmp_path):
         c = Field(None, "c")
         d = Field(None, "d")
 
+    rng = np.random.default_rng(0)
     with HDF5TableWriter(tmp_path / "test.h5", "test") as writer:
         for _ in range(20):
             c1 = C1()
             c2 = C2()
-            c1.a, c1.b, c2.c, c2.d = np.random.normal(size=4)
+            c1.a, c1.b, c2.c, c2.d = rng.normal(size=4)
             writer.write("tel_001", [c1, c2])
 
 
@@ -413,10 +415,11 @@ def test_with_context_writer(tmp_path):
         a = Field("a", None)
         b = Field("b", None)
 
+    rng = np.random.default_rng(0)
     with HDF5TableWriter(path, "test") as h5_table:
         for i in range(5):
             c1 = C1()
-            c1.a, c1.b = np.random.normal(size=2)
+            c1.a, c1.b = rng.normal(size=2)
 
             h5_table.write("tel_001", c1)
 
