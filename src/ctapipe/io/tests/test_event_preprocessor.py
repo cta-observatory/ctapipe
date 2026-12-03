@@ -260,7 +260,7 @@ def test_nondefault_reconstructors(minimal_dl2_table):
     gammaness = "ExampleGammnessClassifier"
     table = minimal_dl2_table
 
-    table[f"{geom}_alt"] = ([71.1, 62.2, 61.3, 75.8] * u.deg,)
+    table[f"{geom}_alt"] = [71.1, 62.2, 61.3, 75.8] * u.deg
     table[f"{geom}_az"] = [231.0, 231.6, 231.4, 238.1] * u.deg
     table[f"{geom}_is_valid"] = [True, False, True, True]
 
@@ -284,7 +284,7 @@ def test_nondefault_reconstructors(minimal_dl2_table):
     # requested columns are renamed correctly and that the filtered values match
     # the original values.
 
-    mask = table["event_id"] == table_processed["event_id"]
+    mask = np.isin(table["event_id"], table_processed["event_id"])
     masked = table[mask]  # so that we just compare values after filtering
 
     assert np.allclose(table_processed["reco_energy"], masked[f"{energy}_energy"])

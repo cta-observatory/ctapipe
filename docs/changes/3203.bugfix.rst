@@ -1,0 +1,4 @@
+Removed cut on multiplicity from the _dl2_irf_ feature-set of
+``EventPreprocessor``. This cut shouldn't be applied at that stage. This change
+has no effect since this ``FeatureSet`` is not yet used in ctapipe tools, but
+will be in a future refactoring.
