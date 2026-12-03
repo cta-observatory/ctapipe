@@ -324,9 +324,8 @@ class StereoMeanCombiner(StereoCombiner):
 
         elif self.property is ReconstructionProperty.ENERGY:
             if np.count_nonzero(valid) > 0:
-                mono_energies = mono_predictions[f"{prefix}_energy"].quantity.to_value(
-                    u.TeV
-                )
+                column = f"{prefix}_energy"
+                mono_energies = mono_predictions[column].quantity.to_value(u.TeV)
                 if self.log_target:
                     mono_energies = np.log(mono_energies)
 

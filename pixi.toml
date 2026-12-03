@@ -128,6 +128,14 @@ astropy-base = "7.2.*"
 matplotlib = "3.8.*"
 eventio = "==1.11.6"
 
+[feature.astropy-dev.pypi-dependencies]
+astropy = ">=8.1rc1"
+ctapipe = { path = ".", editable = true, extras = ["tests"] }
+ctapipe_test_plugin = { path = "test_plugin", editable = true }
+
+[feature.astropy-dev.tasks]
+test = "pytest"
+
 [environments]
 default = { features = ["py314"], solve-group = "py314" }
 optional = { features = ["py314", "eventio", "optional"], solve-group = "py314" }
@@ -140,3 +148,4 @@ test-py313 = { features = ["py313", "eventio", "optional", "test"], solve-group 
 test-py314 = { features = ["py314", "eventio", "optional", "test"], solve-group = "py314" }
 test-py315 = { features = ["py315", "eventio", "test"], solve-group = "py315" }
 test-oldest = { features = ["py312", "eventio", "optional", "test", "oldest-deps"] }
+test-astropy-dev = { features = ["py312", "astropy-dev"], no-default-feature = true }

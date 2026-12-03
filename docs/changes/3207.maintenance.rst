@@ -1,0 +1,1 @@
+Fix stereo combiner to be compatible with astropy 8.1.

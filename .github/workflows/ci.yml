@@ -76,6 +76,13 @@ jobs:
             pixi-environment: test-py313
             pytest-markers: "-m 'not vizier'"
 
+          - name: Linux (3.12, pixi, astropy-dev)
+            os: ubuntu-24.04
+            python-version: "3.12"
+            install-method: pixi
+            pixi-environment: test-astropy-dev
+            pytest-markers: "-m 'not vizier'"
+
           - name: Linux (3.14, pixi)
             os: ubuntu-24.04
             python-version: "3.14"
