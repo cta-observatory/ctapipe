@@ -524,6 +524,26 @@ def read_atmosphere_profile_from_simtel(
     return None
 
 
+def _compute_average_pe_arrival_time(photoelectrons, n_pixels):
+    times = photoelectrons.get("time")
+    if times is None:
+        return None
+
+    pixel_ids = photoelectrons["pixel_id"]
+
+    true_arrival_time = np.zeros(n_pixels)
+    count = np.zeros(n_pixels, dtype=int)
+
+    np.add.at(true_arrival_time, pixel_ids, times)
+    np.add.at(count, pixel_ids, 1)
+
+    valid = count > 0
+    np.divide(true_arrival_time, count, out=true_arrival_time, where=valid)
+    true_arrival_time[~valid] = np.nan
+
+    return true_arrival_time
+
+
 class SimTelEventSource(EventSource):
     """
     Read events from a SimTelArray data file (in EventIO format).
@@ -1111,14 +1131,16 @@ class SimTelEventSource(EventSource):
                     adc_samples = telescope_event["adc_sums"][:, :, np.newaxis]
 
                 n_pixels = adc_samples.shape[1]
-                true_image = (
-                    array_event.get("photoelectrons", {})
-                    .get(tel_id - 1, {})
-                    .get("photoelectrons", None)
+
+                photoelectrons = array_event.get("photoelectrons", {}).get(
+                    tel_id - 1, {}
                 )
-                true_image_sum = true_image_sums[
-                    self.telescope_indices_original[tel_id]
-                ]
+                true_image = photoelectrons.get("photoelectrons", None)
+                tel_idx_original = self.telescope_indices_original[tel_id]
+                true_image_sum = true_image_sums[tel_idx_original]
+                true_arrival_time = _compute_average_pe_arrival_time(
+                    photoelectrons, n_pixels
+                )
 
                 if self._has_true_image and true_image is None:
                     if true_image_sum > MISSING_IMAGE_BRIGHTNESS_LIMIT:
@@ -1155,6 +1177,7 @@ class SimTelEventSource(EventSource):
                     simulation = TelescopeSimulationContainer(
                         true_image_sum=true_image_sum,
                         true_image=true_image,
+                        true_arrival_time=true_arrival_time,
                         impact=impact_container,
                     )
                 else:

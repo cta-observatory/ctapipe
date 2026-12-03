@@ -815,6 +815,15 @@ class TelescopeSimulationContainer(Container):
         ndim=1,
     )
 
+    true_arrival_time = Field(
+        default=None,
+        description=(
+            "Average arrival time of the Cherenkov photons in each pixel. "
+            " There is no fixed reference guaranteed, i.e. there can be arbitrary"
+            " offsets to the waveform readout start / peak time"
+        ),
+    )
+
     true_parameters = Field(
         None,
         description="Parameters derived from the true_image",
