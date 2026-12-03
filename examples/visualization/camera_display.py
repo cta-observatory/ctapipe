@@ -272,14 +272,16 @@ disp = CameraDisplay(geom, ax=ax)  # we only need one display (it can be reused)
 disp.cmap = "inferno"
 disp.add_colorbar(ax=ax)
 
+rng = np.random.default_rng(0)
+
 
 def update(frame):
     """this function will be called for each frame of the animation"""
-    x, y = np.random.uniform(-fov, fov, size=2)
-    width = np.random.uniform(0.01, maxwid)
-    length = np.random.uniform(width, maxlen)
-    angle = np.random.uniform(0, 180)
-    intens = width * length * (5e4 + 1e5 * np.random.exponential(2))
+    x, y = rng.uniform(-fov, fov, size=2)
+    width = rng.uniform(0.01, maxwid)
+    length = rng.uniform(width, maxlen)
+    angle = rng.uniform(0, 180)
+    intens = width * length * (5e4 + 1e5 * rng.exponential(2))
 
     model = toymodel.Gaussian(
         x=x * u.deg,

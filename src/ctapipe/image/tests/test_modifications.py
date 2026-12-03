@@ -82,17 +82,8 @@ def test_add_noise():
 
 
 def test_smear_image(prod5_lst):
-    """
-    Test that smearing the image leads to the expected results.
-    For random smearing this will not work with all seeds.
-    With the selected seed it will not lose charge
-    (No pixel outside of the camera receives light) but
-    for positive smear factors the image will be different
-    from the input
-    (At least for one pixel a positive charge is selected to
-    be distributed among neighbors).
-    """
-    seed = 20
+    """Smearing conserves charge in the interior and can lose charge at the edge."""
+    rng = np.random.default_rng(20)
 
     # Hexagonal geometry -> That's why we divide by 6 below
     geom: CameraGeometry = prod5_lst.camera.geometry
@@ -115,7 +106,7 @@ def test_smear_image(prod5_lst):
                     indices=geom.neighbor_matrix_sparse.indices,
                     indptr=geom.neighbor_matrix_sparse.indptr,
                     smear_probabilities=np.full(6, 1 / 6),
-                    seed=seed,
+                    rng=rng,
                 )
 
                 # we may loose charge at the border of the camera
@@ -139,3 +130,18 @@ def test_defaults_no_change(example_subarray):
 
     new_image = modifier(tel_id=tel_id, image=image)
     assert np.all(image == new_image)
+
+
+def test_image_modifier_rng(example_subarray):
+    modifier = modifications.ImageModifier(
+        example_subarray, psf_smear_factor=0.2, noise_level_bright_pixels=3.0
+    )
+    image = np.full(example_subarray.tel[1].camera.geometry.n_pixels, 50.0)
+    rng = np.random.default_rng(42)
+    first = modifier(1, image, rng=rng)
+    second = modifier(1, image, rng=rng)
+
+    assert not np.array_equal(first, second)
+    np.testing.assert_array_equal(
+        first, modifier(1, image, rng=np.random.default_rng(42))
+    )

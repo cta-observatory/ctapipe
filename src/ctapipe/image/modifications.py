@@ -27,7 +27,7 @@ def _add_noise(image, noise_level, rng=None, correct_bias=True):
     """
     Create a new image with added poissonian noise
     """
-    if not rng:
+    if rng is None:
         rng = np.random.default_rng()
 
     noisy_image = image.copy()
@@ -40,9 +40,8 @@ def _add_noise(image, noise_level, rng=None, correct_bias=True):
     return noisy_image
 
 
-@njit(cache=not CTAPIPE_DISABLE_NUMBA_CACHE)
 def _smear_psf_randomly(
-    image, fraction, indices, indptr, smear_probabilities, seed=None
+    image, fraction, indices, indptr, smear_probabilities, rng=None
 ):
     """
     Create a new image with values smeared across the
@@ -72,43 +71,39 @@ def _smear_psf_randomly(
         shape: (n_neighbors, )
         A priori distribution of the charge amongst neighbors.
         In most cases probably of the form np.full(n_neighbors, 1/n_neighbors)
-    seed: int
-        Random seed for the numpy rng.
-        Because this is numba optimized, a rng instance can not be used here
+    rng: numpy.random.Generator, optional
+        Random number generator used for smearing.
 
     Returns:
     --------
     new_image: ndarray
         1d array with smeared values
     """
+    if rng is None:
+        rng = np.random.default_rng()
+
+    pixels = np.flatnonzero(image > 0)
+    to_smear = rng.poisson(image[pixels] * fraction)
+    active = to_smear > 0
+    pixels = pixels[active]
+    to_smear = to_smear[active]
+
+    # Sample all neighbor slots, including missing neighbors at the camera edge.
+    # Numba does not support Generator.multinomial.
+    neighbor_charges = rng.multinomial(to_smear, smear_probabilities)
+    return _redistribute_charge(
+        image, pixels, indices, indptr, to_smear, neighbor_charges
+    )
+
+
+@njit(cache=not CTAPIPE_DISABLE_NUMBA_CACHE)
+def _redistribute_charge(image, pixels, indices, indptr, to_smear, neighbor_charges):
     new_image = image.copy()
-    if seed is not None:
-        np.random.seed(seed)
-
-    for pixel in range(len(image)):
-        if image[pixel] <= 0:
-            continue
-
-        to_smear = np.random.poisson(image[pixel] * fraction)
-        if to_smear == 0:
-            continue
-
-        # remove light from current pixel
-        new_image[pixel] -= to_smear
-
-        # add light to neighbor pixels
+    for i, pixel in enumerate(pixels):
+        new_image[pixel] -= to_smear[i]
         neighbors = indices[indptr[pixel] : indptr[pixel + 1]]
-        n_neighbors = len(neighbors)
-
-        # we always distribute the charge as if the maximum number
-        # of neighbors of a geometry is present, so that charge
-        # on the edges of the camera is lost
-        neighbor_charges = np.random.multinomial(to_smear, smear_probabilities)
-
-        for n in range(n_neighbors):
-            neighbor = neighbors[n]
-            new_image[neighbor] += neighbor_charges[n]
-
+        for n, neighbor in enumerate(neighbors):
+            new_image[neighbor] += neighbor_charges[i, n]
     return new_image
 
 
@@ -488,6 +483,9 @@ class ImageModifier(TelescopeComponent):
         self.rng = np.random.default_rng(self.rng_seed)
 
     def __call__(self, tel_id, image, rng=None):
+        if rng is None:
+            rng = self.rng
+
         dtype = image.dtype
 
         if self.psf_smear_factor.tel[tel_id] > 0:
@@ -498,7 +496,7 @@ class ImageModifier(TelescopeComponent):
                 indices=geom.neighbor_matrix_sparse.indices,
                 indptr=geom.neighbor_matrix_sparse.indptr,
                 smear_probabilities=np.full(geom.max_neighbors, 1 / geom.max_neighbors),
-                seed=self.rng.integers(0, np.iinfo(np.int64).max),
+                rng=rng,
             )
 
         if (
@@ -514,7 +512,7 @@ class ImageModifier(TelescopeComponent):
             image = _add_noise(
                 image,
                 noise,
-                rng=self.rng,
+                rng=rng,
                 correct_bias=self.noise_correct_bias.tel[tel_id],
             )
 
