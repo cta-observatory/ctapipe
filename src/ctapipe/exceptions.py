@@ -12,15 +12,16 @@ class TooFewEvents(CTAPipeException):
 
 
 class OptionalDependencyMissing(ModuleNotFoundError):
-    """Raised if an optional dependency required for a feature is not installed
+    """
+    Indicate that an optional dependency required by a feature is missing.
 
     Parameters
     ----------
-    module : str
+    module
         Import name of the optional dependency required by the requested feature.
     """
 
-    def __init__(self, module):
+    def __init__(self, module: str) -> None:
         self.module = module
         msg = f"'{module}' is required for this functionality of ctapipe"
         super().__init__(msg)

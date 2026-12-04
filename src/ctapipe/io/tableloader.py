@@ -6,6 +6,7 @@ Supports DL1a, DL1b, and DL2a data in HDF5 files.
 
 import warnings
 from collections import defaultdict, namedtuple
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +44,7 @@ from .hdf5dataformat import (
     SIMULATION_TELESCOPE_CONFIG_GROUP,
 )
 
-__all__ = ["TableLoader"]
+__all__ = ["ChunkIterator", "TableLoader"]
 
 
 SUBARRAY_EVENT_KEYS = ["obs_id", "event_id"]
@@ -58,35 +59,34 @@ class IndexNotMatching(UserWarning):
 
 
 class ChunkIterator:
-    """An iterator that calls a function on advancemnt
+    """
+    Load chunks on demand by calling a function with each chunk's bounds.
 
     Parameters
     ----------
-    func : Callable
-        Signature must be ``function(*args, start=start, stop=stop, **kwargs)``
-        Where start and stop are the first and last (noninclusive) indices of
-        a chunk.
-    n_total : int
-        Total number of elements
-    chunk_size : int
+    func
+        Called as ``func(*args, start=start, stop=stop, **kwargs)``.
+        The start index is inclusive and the stop index is exclusive.
+    n_total
+        Total number of elements.
+    chunk_size
         Number of elements per chunk. The last chunk may be smaller.
-    args : tuple
-        Positional arguments forwarded to `func`.
-    kwargs : dict
-        Keyword arguments forwarded to `func`. The optional ``start`` and
+    args
+        Positional arguments forwarded to ``func``.
+    kwargs
+        Keyword arguments forwarded to ``func``. The optional ``start`` and
         ``stop`` entries delimit the full range to iterate over. The iterator
-        passes the bounds for the current chunk to `func`.
-
+        passes the bounds for the current chunk to ``func``.
     """
 
     def __init__(
         self,
-        func,
-        n_total,
-        chunk_size,
-        args,
-        kwargs,
-    ):
+        func: Callable[..., Any],
+        n_total: int,
+        chunk_size: int,
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+    ) -> None:
         self.func = func
         self.n_total = n_total
         self.chunk_size = chunk_size

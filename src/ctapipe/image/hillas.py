@@ -108,10 +108,8 @@ def hillas_parameters(
 
     Raises
     ------
-    HillasParameterizationError:
-        If the sum of image is equal to 0.0.
-    HillasParameterizationError:
-        If at least one element of image is negative.
+    HillasParameterizationError
+        If the image sums to zero or contains a negative value.
     ValueError
         If the geometry does not use angular pixel coordinates or if the shape of
         image and the number of pixels in geom do not match.

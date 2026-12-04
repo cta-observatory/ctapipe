@@ -286,7 +286,7 @@ class Field[T]:
 
         Raises
         ------
-        FieldValidationError:
+        FieldValidationError
             if the value is not valid
         """
         if self.allow_none and value is None:

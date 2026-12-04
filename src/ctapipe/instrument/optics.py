@@ -195,11 +195,11 @@ class MirrorDescription:
 
     Raises
     ------
-    TypeError, astropy.units.UnitsError:
+    TypeError, astropy.units.UnitsError
         if the units of ``x``, ``y``, ``z``, ``rotation_angle``, ``diameter``
         or ``focal_length`` are missing or incompatible (angle for
         ``rotation_angle``, length for the others)
-    ValueError:
+    ValueError
         if one of the ``mirror_shape`` values is not a valid
         `MirrorFacetShape`
     """
@@ -344,9 +344,9 @@ class OpticsDescription:
 
     Raises
     ------
-    ValueError:
+    ValueError
         If ``size_type`` or ``reflector_shape`` is invalid.
-    TypeError, astropy.units.UnitsError:
+    TypeError, astropy.units.UnitsError
         if the units of one of the inputs are missing or incompatible
     """
 

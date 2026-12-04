@@ -143,7 +143,7 @@ def taubin_circle_fit(
 
     Raises
     ------
-    OptionalDependencyMissing
+    ~ctapipe.exceptions.OptionalDependencyMissing
         If the iminuit package is not installed.
 
     Notes

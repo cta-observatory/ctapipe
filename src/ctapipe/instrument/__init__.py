@@ -14,7 +14,7 @@ from .camera import (
     PixelShape,
     UnknownPixelShapeWarning,
 )
-from .guess import guess_telescope
+from .guess import GuessingResult, guess_telescope
 from .optics import (
     ComaPSFModel,
     FocalLengthKind,
@@ -37,6 +37,7 @@ __all__ = [
     "CameraReadout",
     "get_atmosphere_profile_functions",
     "guess_telescope",
+    "GuessingResult",
     "OpticsDescription",
     "PixelGridType",
     "PixelShape",
