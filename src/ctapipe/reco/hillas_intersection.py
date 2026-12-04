@@ -1,10 +1,6 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 """Reconstruct shower geometry by intersecting Hillas image axes."""
 
-# TODO: Benchmark the loops over telescopes.
-# TODO: Add more weighting schemes.
-# TODO: Make intersect_lines easier to read.
-
 import itertools
 import warnings
 from typing import TYPE_CHECKING, Any
