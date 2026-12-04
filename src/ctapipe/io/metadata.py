@@ -44,6 +44,7 @@ from traitlets import (
 )
 from traitlets.config import Configurable
 
+from ..compat import ECSV_FMT
 from ..core.traits import AstroTime
 from ..utils import get_file_type
 from ..utils.deprecation import CTAPipeDeprecationWarning
@@ -966,7 +967,7 @@ def _read_reference_metadata_hdf5(h5file, path="/"):
 
 def _read_reference_metadata_ecsv(path):
     """Read legacy CTA reference metadata from an ECSV file."""
-    return Reference.from_dict(Table.read(path).meta)
+    return Reference.from_dict(Table.read(path, format=ECSV_FMT).meta)
 
 
 def _read_reference_metadata_fits(fitsfile, hdu: int | str = 0):
@@ -1144,7 +1145,7 @@ def _read_bagit_tag_file(text):
 
 def _read_ecsv_metadata(ecsv_file) -> dp.Product:
     """Read CTAO product metadata from an ECSV file."""
-    metadata = Table.read(ecsv_file).meta
+    metadata = Table.read(ecsv_file, format=ECSV_FMT).meta
     return _product_from_metadata(metadata, flattened=None)
 
 

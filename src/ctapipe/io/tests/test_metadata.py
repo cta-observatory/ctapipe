@@ -18,6 +18,7 @@ from ctao_datamodel.models.common import SiteID
 from pydantic import ValidationError
 from traitlets import TraitError
 
+from ctapipe.compat import ECSV_FMT
 from ctapipe.core.provenance import Provenance
 from ctapipe.io import metadata as meta
 from ctapipe.io.datalevels import DataLevel
@@ -147,12 +148,13 @@ def test_reference_metadata_h5(tmp_path, reference):
     assert back.to_dict() == reference.to_dict()
 
 
-def test_reference_metadata_ecsv(tmp_path, reference):
-    path = tmp_path / "test.ecsv"
+@pytest.mark.parametrize("filename", ["test.ecsv", "test"])
+def test_reference_metadata_ecsv(tmp_path, reference, filename):
+    path = tmp_path / filename
 
     t = Table({"a": [1, 2, 3], "b": [4, 5, 6]})
     t.meta.update(reference.to_dict())
-    t.write(path)
+    t.write(path, format=ECSV_FMT)
 
     back = meta.read_reference_metadata(path)
     assert back.to_dict() == reference.to_dict()
@@ -241,17 +243,17 @@ def test_read_current_metadata_supported_formats(tmp_path, ctao_product, file_fo
     assert meta.read_ctao_metadata(path) == ctao_product
 
 
-@pytest.mark.parametrize("file_format", ["json", "ecsv"])
-def test_read_nested_metadata(tmp_path, ctao_product, file_format):
-    path = tmp_path / f"product.{file_format}"
+@pytest.mark.parametrize("filename", ["product.json", "product.ecsv", "product"])
+def test_read_nested_metadata(tmp_path, ctao_product, filename):
+    path = tmp_path / filename
     ctao_product.activity.inputs = []
     nested_metadata = ctao_product.model_dump(mode="json", exclude_none=True)
     nested_metadata["unrelated.key"] = "ignored"
 
-    if file_format == "json":
+    if path.suffix == ".json":
         path.write_text(json.dumps(nested_metadata))
     else:
-        Table({"value": [1]}, meta=nested_metadata).write(path)
+        Table({"value": [1]}, meta=nested_metadata).write(path, format=ECSV_FMT)
 
     assert meta.read_ctao_metadata(path) == ctao_product
 
