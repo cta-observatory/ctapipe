@@ -301,7 +301,7 @@ class Path(TraitType):
         return value
 
 
-def create_class_enum_trait(base_class, default_value, help=None, allow_none=False):
+def create_class_enum_trait(base_class, default_value, doc=None, allow_none=False):
     """create a configurable CaselessStrEnum traitlet from baseclass
 
     the enumeration should contain all names of non_abstract_children()
@@ -310,8 +310,8 @@ def create_class_enum_trait(base_class, default_value, help=None, allow_none=Fal
 
     default must be specified and must be the name of one child-class
     """
-    if help is None:
-        help = f"{base_class.__name__} to use."
+    if doc is None:
+        doc = f"{base_class.__name__} to use."
 
     choices = [cls.__name__ for cls in non_abstract_children(base_class)]
 
@@ -321,7 +321,7 @@ def create_class_enum_trait(base_class, default_value, help=None, allow_none=Fal
     return CaselessStrEnum(
         choices,
         default_value=default_value,
-        help=help,
+        help=doc,
         allow_none=allow_none,
     ).tag(config=True)
 

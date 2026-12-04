@@ -187,7 +187,7 @@ class HillasIntersection(HillasGeometryReconstructor):
             )
 
         if telescopes_pointings is None:
-            telescopes_pointings = {tel_id: array_pointing for tel_id in hillas_dict}
+            telescopes_pointings = dict.fromkeys(hillas_dict.keys(), array_pointing)
 
         tilted_frame = TiltedGroundFrame(pointing_direction=array_pointing)
         grd_coord = self.subarray.tel_coords
@@ -208,6 +208,7 @@ class HillasIntersection(HillasGeometryReconstructor):
         nom_frame = NominalFrame(origin=array_pointing)
 
         hillas_dict_mod = {}
+        telescopes = []
 
         for tel_id, hillas in hillas_dict.items():
             telescope_frame = TelescopeFrame(
@@ -228,6 +229,7 @@ class HillasIntersection(HillasGeometryReconstructor):
                 length=hillas.length,
                 intensity=hillas.intensity,
             )
+            telescopes.append(tel_id)
 
         src_fov_lon, src_fov_lat, err_fov_lon, err_fov_lat = self.reconstruct_nominal(
             hillas_dict_mod
@@ -274,7 +276,7 @@ class HillasIntersection(HillasGeometryReconstructor):
             core_tilted_y=tilt.y,
             core_tilted_uncert_x=u.Quantity(core_err_x, u.m),
             core_tilted_uncert_y=u.Quantity(core_err_y, u.m),
-            telescopes=[h for h in hillas_dict_mod],
+            telescopes=telescopes,
             average_intensity=np.mean([h.intensity for h in hillas_dict_mod.values()]),
             is_valid=True,
             alt_uncert=src_error.to(u.rad),
