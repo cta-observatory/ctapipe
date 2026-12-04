@@ -241,6 +241,21 @@ def test_read_current_metadata_supported_formats(tmp_path, ctao_product, file_fo
     assert meta.read_ctao_metadata(path) == ctao_product
 
 
+@pytest.mark.parametrize("file_format", ["json", "ecsv"])
+def test_read_nested_metadata(tmp_path, ctao_product, file_format):
+    path = tmp_path / f"product.{file_format}"
+    ctao_product.activity.inputs = []
+    nested_metadata = ctao_product.model_dump(mode="json", exclude_none=True)
+    nested_metadata["unrelated.key"] = "ignored"
+
+    if file_format == "json":
+        path.write_text(json.dumps(nested_metadata))
+    else:
+        Table({"value": [1]}, meta=nested_metadata).write(path)
+
+    assert meta.read_ctao_metadata(path) == ctao_product
+
+
 @pytest.mark.parametrize("file_format", ["hdf5", "fits", "fits.gz", "ecsv", "json"])
 def test_read_legacy_metadata_supported_formats(tmp_path, reference, file_format):
     path = tmp_path / f"legacy.{file_format}"

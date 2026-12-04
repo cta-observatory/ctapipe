@@ -1058,7 +1058,8 @@ def read_ctao_metadata(
     The format is detected from the file contents. FITS (including gzip-compressed
     FITS), HDF5, ECSV, JSON, and BagIt ZIP archives are supported. Both current
     CTAO metadata and legacy ctapipe reference metadata are supported for all file
-    formats. Legacy metadata is converted to the current CTAO data model and emits a
+    formats. JSON and ECSV support nested and flattened CTAO metadata.
+    Legacy metadata is converted to the current CTAO data model and emits a
     :class:`~ctapipe.io.metadata.LegacyMetadataWarning`.
 
     Parameters
@@ -1121,7 +1122,7 @@ def _read_bagit_metadata(zip_file) -> dp.Product:
             )
         except KeyError as err:
             raise ValueError(f"Missing required BagIt metadata: {err}") from err
-    return _product_from_flat_metadata(metadata)
+    return _product_from_metadata(metadata, flattened=True)
 
 
 def _read_bagit_tag_file(text):
@@ -1144,7 +1145,7 @@ def _read_bagit_tag_file(text):
 def _read_ecsv_metadata(ecsv_file) -> dp.Product:
     """Read CTAO product metadata from an ECSV file."""
     metadata = Table.read(ecsv_file).meta
-    return _product_from_flat_metadata(metadata)
+    return _product_from_metadata(metadata, flattened=None)
 
 
 def _read_json_metadata(json_file) -> dp.Product:
@@ -1155,13 +1156,13 @@ def _read_json_metadata(json_file) -> dp.Product:
         metadata = json.load(f)
 
     metadata = metadata.get("metadata", metadata)
-    return _product_from_flat_metadata(metadata)
+    return _product_from_metadata(metadata, flattened=None)
 
 
 def _read_hdf5_metadata(h5file, path="/") -> dp.Product:
     """Read current or legacy CTAO product metadata from an HDF5 file or node."""
     metadata = _read_hdf5_attributes(h5file, path)
-    return _product_from_flat_metadata(metadata)
+    return _product_from_metadata(metadata, flattened=True)
 
 
 def _read_fits_metadata(fits_file) -> dp.Product:
@@ -1202,11 +1203,11 @@ def _read_hdf5_attributes(h5file, path="/"):
         return {key: node._v_attrs[key] for key in node._v_attrs._f_list()}
 
 
-def _product_from_flat_metadata(metadata) -> dp.Product:
-    """Convert current or legacy flattened metadata to a CTAO product."""
+def _product_from_metadata(metadata, *, flattened: bool | None) -> dp.Product:
+    """Convert current or legacy metadata to a CTAO product."""
     if CTAO_METADATA_VERSION_KEY in metadata:
         _check_metadata_version(metadata[CTAO_METADATA_VERSION_KEY])
-        return metadata_to_product(metadata)
+        return metadata_to_product(metadata, flattened=flattened)
 
     if LEGACY_REFERENCE_VERSION_KEY in metadata:
         return _legacy_to_product(metadata)
@@ -1466,13 +1467,17 @@ def _legacy_instrument_id(value: str | None) -> int | None:
         return None
 
 
-def metadata_to_product(metadata) -> dp.Product:
-    """Convert flattened current CTAO metadata into a validated product model.
+def metadata_to_product(metadata, *, flattened: bool | None = True) -> dp.Product:
+    """Convert current CTAO metadata into a validated product model.
 
     Parameters
     ----------
     metadata : collections.abc.Mapping
-        Flattened product metadata. Unrelated entries are ignored.
+        Product metadata. Unrelated top-level entries are ignored.
+    flattened : bool or None, optional
+        Whether to unflatten dot-separated keys before validation. Defaults to
+        True. If None, detect flattened metadata from keys starting with a
+        product field name followed by a dot.
 
     Returns
     -------
@@ -1480,17 +1485,22 @@ def metadata_to_product(metadata) -> dp.Product:
         Validated product metadata, migrated to the current metadata version
         when supported by ``ctao-datamodel``.
     """
-    product_fields = set(dp.Product.model_fields)
+    product_fields = dp.Product.model_fields
+    if flattened is None:
+        flattened = any(
+            "." in key and key.split(".", 1)[0] in product_fields for key in metadata
+        )
+
     metadata = {
         key: value
         for key, value in metadata.items()
-        if key.split(".", 1)[0] in product_fields
+        if (key.split(".", 1)[0] if flattened else key) in product_fields
     }
 
-    return dm.unflatten_model_instance(
-        metadata,
-        model=dp.Product,
-    )
+    if flattened:
+        return dm.unflatten_model_instance(metadata, model=dp.Product)
+
+    return dp.Product.model_validate_versioned(metadata)
 
 
 def activity_from_provenance(activity) -> dp.Activity:

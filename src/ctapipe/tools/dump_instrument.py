@@ -227,11 +227,6 @@ class DumpInstrumentTool(Tool):
             ),
         )
 
-    @staticmethod
-    def _flatten_product(product):
-        """Flatten CTAO product metadata for JSON or ECSV serialization."""
-        return dm.flatten_model_instance(product)
-
     def write_service_data(self, subarray_id=None, site=None):
         """
         Write SubarrayDescription to service data directory structure.
@@ -290,7 +285,11 @@ class DumpInstrumentTool(Tool):
 
         meta_file = instrument_dir / "instrument.meta.json"
         with open(meta_file, "w") as f:
-            json.dump(self._flatten_product(instrument_product), f, indent=2)
+            json.dump(
+                instrument_product.model_dump(mode="json", exclude_none=True),
+                f,
+                indent=2,
+            )
 
         Provenance().add_output_file(meta_file, "ServiceDataMeta")
 
@@ -305,7 +304,7 @@ class DumpInstrumentTool(Tool):
         )
 
         array_element_ids = {
-            "metadata": self._flatten_product(ae_product),
+            "metadata": ae_product.model_dump(mode="json", exclude_none=True),
             "array_elements": [
                 {"id": int(tel_id), "name": f"TEL{tel_id:03d}"}
                 for tel_id, tel in sub.tels.items()
@@ -327,7 +326,7 @@ class DumpInstrumentTool(Tool):
         )
 
         subarray_ids = {
-            "metadata": self._flatten_product(subarray_product),
+            "metadata": subarray_product.model_dump(mode="json", exclude_none=True),
             "subarrays": [
                 {
                     "id": subarray_id,
@@ -371,7 +370,7 @@ class DumpInstrumentTool(Tool):
             subarray_id=subarray_id,
         )
 
-        positions_table.meta.update(self._flatten_product(positions_product))
+        positions_table.meta.update(dm.flatten_model_instance(positions_product))
 
         positions_file = (
             positions_dir / f"{site.replace(' ', '_')}_ArrayElementPositions.ecsv"
