@@ -4,6 +4,11 @@ Calibrate dl0 data to dl1, and plot the photoelectron images.
 
 from contextlib import ExitStack
 from copy import copy
+from typing import TYPE_CHECKING, Any, override
+
+from traitlets.config import Config
+
+from ctapipe.containers import SubarrayEventContainer
 
 from ..calib import CameraCalibrator
 from ..core import Component, QualityQuery, Tool
@@ -16,11 +21,29 @@ from ..io.datalevels import DataLevel
 from ..utils import get_dataset_path
 from ..visualization import CameraDisplay
 
+if TYPE_CHECKING:
+    from ctapipe.instrument.subarray import SubarrayDescription
+
 __all__ = ["ImagePlotter", "DisplayDL1Calib"]
 
 
 class ImagePlotter(Component):
-    """Plotter for camera images"""
+    """Plotter for camera images
+
+    Parameters
+    ----------
+    subarray
+        Subarray supplying the camera geometry for each telescope's charge and
+        pulse-time displays.
+    config
+        Configuration to use when no parent is provided.
+    parent
+        Parent from which to inherit configuration and logging.
+        Mutually exclusive with ``config``.
+    **kwargs
+        Trait values that override the configuration. Set ``output_path`` to write a PDF
+        of the camera displays.
+    """
 
     display = Bool(
         True, help="Display the photoelectron images on-screen as they are produced."
@@ -36,21 +59,29 @@ class ImagePlotter(Component):
         ),
     ).tag(config=True)
 
-    def __init__(self, subarray, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        subarray: "SubarrayDescription",
+        config: Config | None = None,
+        parent: Component | Tool | None = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Plotter for camera images.
 
         Parameters
         ----------
-        config : traitlets.loader.Config
+        subarray
+            Subarray supplying camera geometries for the telescope images.
+        config
             Configuration specified by config file or cmdline arguments.
             Used to set traitlet values.
             Set to None if no configuration to pass.
-        tool : ctapipe.core.Tool
-            Tool executable that is calling this component.
-            Passes the correct logger to the component.
-            Set to None if no Tool to pass.
-        kwargs
+        parent
+            Parent supplying configuration and logging. Mutually exclusive with
+            ``config``.
+        **kwargs
+            Trait values that override the configuration.
         """
         super().__init__(config=config, parent=parent, **kwargs)
         self._current_tel = None
@@ -83,8 +114,16 @@ class ImagePlotter(Component):
     def _on_close(self, event):
         self.closed = True
 
-    def plot(self, event, tel_id):
-        """Update plot with new event data."""
+    def plot(self, event: SubarrayEventContainer, tel_id: int) -> None:
+        """Update plot with new event data.
+
+        Parameters
+        ----------
+        event
+            Event containing the telescope's DL1 charge and pulse-time images.
+        tel_id
+            Telescope ID whose camera display to update.
+        """
         from matplotlib import pyplot as plt
 
         image = event.tel[tel_id].dl1.image
@@ -156,13 +195,25 @@ class ImagePlotter(Component):
     def __exit__(self, exc_type, exc_value, traceback):
         return self._exit_stack.__exit__(exc_type, exc_value, traceback)
 
-    def finish(self):
+    def finish(self) -> None:
+        """Close the output PDF if one has been opened."""
         if self.pdf is not None:
             self.log.info("Closing PDF")
             self.pdf.close()
 
 
 class DisplayDL1Calib(Tool):
+    """Display pixel charge and pulse time for selected DL1 telescope events.
+
+    Read existing DL1 images or extract them from waveforms when needed.
+    Inspect the plots on screen or save them to a PDF.
+
+    Parameters
+    ----------
+    **kwargs
+        Configuration and trait overrides passed to `ctapipe.core.Tool`.
+    """
+
     name = "ctapipe-display-dl1"
     description = __doc__
 
@@ -186,7 +237,7 @@ class DisplayDL1Calib(Tool):
 
     classes = [EventSource, ImagePlotter] + classes_with_traits(ImageExtractor)
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.config.EventSource.input_url = get_dataset_path(
             "gamma_test_large.simtel.gz"
@@ -195,7 +246,8 @@ class DisplayDL1Calib(Tool):
         self.calibrator = None
         self.plotter = None
 
-    def setup(self):
+    @override
+    def setup(self) -> None:
         try:
             self.eventsource = self.enter_context(EventSource(parent=self))
         except InputMissing:
@@ -218,7 +270,8 @@ class DisplayDL1Calib(Tool):
         self.calibrator = CameraCalibrator(parent=self, subarray=subarray)
         self.plotter = self.enter_context(ImagePlotter(parent=self, subarray=subarray))
 
-    def start(self):
+    @override
+    def start(self) -> None:
         for event in self.eventsource:
             if self.eventsource.has_any_datalevel((DataLevel.R1, DataLevel.DL0)):
                 self.calibrator(event)
@@ -239,7 +292,8 @@ class DisplayDL1Calib(Tool):
                         )
                         return
 
-    def finish(self):
+    @override
+    def finish(self) -> None:
         self.plotter.finish()
 
 

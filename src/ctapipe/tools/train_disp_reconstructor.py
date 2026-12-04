@@ -82,7 +82,7 @@ class TrainDispReconstructor(Tool):
 
     classes = [TableLoader, DispReconstructor, CrossValidator, BagItWriter]
 
-    def setup(self):
+    def setup(self) -> None:
         """
         Initialize components from config.
         """
@@ -110,7 +110,7 @@ class TrainDispReconstructor(Tool):
         )
         self.rng = np.random.default_rng(self.random_seed)
 
-    def start(self):
+    def start(self) -> None:
         """
         Train models per telescope type using a cross-validation.
         """
@@ -168,7 +168,7 @@ class TrainDispReconstructor(Tool):
             self.writer.write_joblib(tel_type, self.reconstructor._models.pop(tel_type))
             self.log.info("done")
 
-    def finish(self):
+    def finish(self) -> None:
         """
         Write-out trained models and cross-validation results.
         """

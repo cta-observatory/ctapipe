@@ -2,6 +2,7 @@
 
 import numpy as np
 from astropy.time import Time
+from numpy.typing import NDArray
 
 EPOCH = Time(0, format="unix_tai", scale="tai")
 DAY_TO_S = 86400
@@ -10,8 +11,18 @@ QNS_TO_S = 0.25e-9
 MAX_UINT32 = np.iinfo(np.uint32).max
 
 
-def ctao_high_res_to_time(seconds, quarter_nanoseconds):
-    """Convert CTAO high resolution timestamp to astropy Time."""
+def ctao_high_res_to_time(
+    seconds: int | NDArray[np.integer], quarter_nanoseconds: int | NDArray[np.integer]
+) -> Time:
+    """Convert CTAO high resolution timestamp to astropy Time.
+
+    Parameters
+    ----------
+    seconds
+        Whole seconds since 1970-01-01 00:00:00 TAI.
+    quarter_nanoseconds
+        Fractional part in quarter-nanosecond ticks for the corresponding timestamps.
+    """
     # unix_tai accepts two floats for maximum precision
     # we can just pass integral and fractional part
     fractional_seconds = quarter_nanoseconds * QNS_TO_S
@@ -24,18 +35,31 @@ def ctao_high_res_to_time(seconds, quarter_nanoseconds):
     )
 
 
-def to_seconds(days):
-    """Return fractional and whole seconds from a number in days."""
+def to_seconds(
+    days: float | np.ndarray,
+) -> tuple[np.floating | np.ndarray, np.floating | np.ndarray]:
+    """Return fractional and whole seconds from a number in days.
+
+    Parameters
+    ----------
+    days
+        Day counts to convert, using 86,400 seconds per day.
+    """
     seconds = days * DAY_TO_S
     return np.modf(seconds)
 
 
-def time_to_ctao_high_res(time: Time):
+def time_to_ctao_high_res(time: Time) -> NDArray[np.uint32]:
     """
     Convert astropy Time to CTAO high precision timestamp.
 
     Out-of-range values are clipped to 0 (before 1970-01-01T00:00:00 TAI) and
     MAX_UINT32 (after 2106-02-07T06:28:15 TAI) respectively.
+
+    Parameters
+    ----------
+    time
+        Scalar or array of timestamps to encode on the TAI scale.
     """
     # make sure we are in TAI
     time_tai = time.tai

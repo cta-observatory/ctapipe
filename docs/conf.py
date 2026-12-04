@@ -89,6 +89,7 @@ templates_path = ["_templates"]
 
 def setup(app):
     app.add_css_file("ctapipe.css")
+    app.connect("missing-reference", resolve_type_reference, priority=400)
 
     # fix trait aliases generating doc warnings
     from ctapipe.core import traits
@@ -114,6 +115,38 @@ def setup(app):
     for alias in aliases:
         getattr(traits, alias).__name__ = alias
         getattr(traits, alias).__module__ = "ctapipe.core.traits"
+
+
+def resolve_type_reference(_app, _env, node, _contnode):
+    """Match NumPy and Pydantic references to their inventory entries.
+
+    Parameters
+    ----------
+    _app
+        Sphinx application that emitted the event.
+    _env
+        Build environment for the document containing the reference.
+    node
+        Pending cross-reference whose role may be updated.
+    _contnode
+        Node containing the reference's display text.
+    """
+    if node.get("refdomain") != "py":
+        return
+
+    role = node.get("reftype")
+    target = node.get("reftarget")
+    if role == "exc" and target == "pydantic.ValidationError":
+        node["reftarget"] = "pydantic_core.ValidationError"
+        node["reftype"] = "class"
+    elif role == "class" and target in {
+        "numpy.float32",
+        "numpy.typing.ArrayLike",
+        "numpy.typing.DTypeLike",
+        "numpy.typing.NDArray",
+        "numpy.uint32",
+    }:
+        node["reftype"] = "obj"
 
 
 def add_reference_type(prefix, objs):
@@ -201,6 +234,9 @@ nitpick_ignore += add_reference_type(
         "V",
     ],
 )
+
+# Traitlets mentions TraitError in the documentation without an inventory entry.
+nitpick_ignore += [("py:exc", "traitlets.TraitError")]
 
 nitpick_ignore += add_reference_type(
     "py:meth",
@@ -449,6 +485,7 @@ intersphinx_mapping = {
         "https://cta-computing.gitlab-pages.cta-observatory.org/common/ctao-datamodel/latest/",
         str(DOCS_DIR / "_intersphinx" / "ctao-datamodel.objects.inv"),
     ),
+    "hist": ("https://hist.readthedocs.io/en/latest/", None),
     "iminuit": ("https://scikit-hep.org/iminuit", None),
     "ipywidgets": ("https://ipywidgets.readthedocs.io/en/stable", None),
     "joblib": ("https://joblib.readthedocs.io/en/stable", None),
@@ -457,10 +494,12 @@ intersphinx_mapping = {
     "numpy": ("https://numpy.org/doc/stable", None),
     "pandas": ("https://pandas.pydata.org/pandas-docs/stable", None),
     "psutil": ("https://psutil.readthedocs.io/en/stable", None),
+    "pydantic": ("https://pydantic.dev/docs/validation/latest/", None),
     "pyirf": ("https://pyirf.readthedocs.io/en/stable/", None),
     "pytables": ("https://www.pytables.org", None),
     "pytest": ("https://docs.pytest.org/en/stable", None),
     "python": ("https://docs.python.org/3", None),
+    "requests": ("https://requests.readthedocs.io/en/stable/", None),
     "scipy": ("https://docs.scipy.org/doc/scipy", None),
     "setuptools": ("https://setuptools.pypa.io/en/stable", None),
     "sklearn": ("https://scikit-learn.org/stable", None),

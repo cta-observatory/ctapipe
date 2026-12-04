@@ -51,3 +51,12 @@ Reference/API
 
 .. automodapi:: ctapipe.instrument
     :no-inheritance-diagram:
+    :skip: GuessingResult
+
+.. autoclass:: ctapipe.instrument.guess.GuessingKey
+
+    Lookup key used to infer telescope properties.
+
+.. autoclass:: ctapipe.instrument.guess.GuessingResult
+
+    Telescope properties inferred by `~ctapipe.instrument.guess_telescope`.

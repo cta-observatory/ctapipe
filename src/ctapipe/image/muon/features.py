@@ -1,3 +1,10 @@
+"""Measure muon-ring quality and light distribution in camera images.
+
+Estimate how well the light follows a circle, how much falls within the
+ring, how complete the ring is, and how much lies inside the camera's field
+of view. The module also provides radial light profiles.
+"""
+
 from typing import Sequence
 
 import astropy.units as u
@@ -27,13 +34,13 @@ def mean_squared_error(
 
     Parameters
     ----------
-    pixel_fov_lon : Quantity
+    pixel_fov_lon
         Longitudes (x-coordinates) of the camera pixels in the TelescopeFrame.
-    pixel_fov_lat : Quantity
+    pixel_fov_lat
         Latitudes (y-coordinates) of the camera pixels in the TelescopeFrame.
-    weights : Quantity | np.ndarray | Sequence[float]
+    weights
         Weights for the camera pixels, usually the photoelectron charges.
-    ring : MuonRingContainer
+    ring
         Container with the fitted ring parameters, including center coordinates and radius.
 
     Returns
@@ -62,22 +69,22 @@ def intensity_ratio_inside_ring(
     width: Quantity,
 ) -> float:
     """
-    Calculate the ratio of the photons inside a given ring with
-    coordinates (center_fov_lon, center_fov_lat), radius and width.
+    Compute the fraction of the total pixel weight inside a ring.
 
-    The ring is assumed to be in [radius - 0.5 * width, radius + 0.5 * width]
+    The weights are typically pixel charges. A pixel counts toward the ring
+    if its center is between ``radius - width / 2`` and ``radius + width / 2``.
 
     Parameters
     ----------
-    pixel_fov_lon : Quantity
+    pixel_fov_lon
         Longitudes (x-coordinates) of the camera pixels in the TelescopeFrame.
-    pixel_fov_lat : Quantity
+    pixel_fov_lat
         Latitudes (y-coordinates) of the camera pixels in the TelescopeFrame.
-    weights : Quantity | np.ndarray | Sequence[float]
+    weights
         Weights for the camera pixels, usually the photoelectron charges.
-    ring : MuonRingContainer
+    ring
         Container with the fitted ring parameters, including center coordinates and radius.
-    width : Quantity
+    width
         Width of the ring.
 
     Returns
@@ -92,7 +99,6 @@ def intensity_ratio_inside_ring(
     their weights. The ratio is the sum of the weights inside the ring divided by
     the total sum of the weights.
     """
-
     pixel_r = np.hypot(
         ring.center_fov_lon - pixel_fov_lon, ring.center_fov_lat - pixel_fov_lat
     )
@@ -115,22 +121,23 @@ def ring_completeness(
     bins: int = 30,
 ) -> float:
     """
-    Estimate how complete a muon ring is by binning the light distribution along the ring
-    and applying a threshold to the bin content.
+    Estimate the fraction of a muon ring that contains signal.
+
+    Bin the light distribution along the ring and apply a threshold to the bin contents.
 
     Parameters
     ----------
-    pixel_fov_lon : Quantity
+    pixel_fov_lon
         Longitudes (x-coordinates) of the camera pixels in the TelescopeFrame.
-    pixel_fov_lat : Quantity
+    pixel_fov_lat
         Latitudes (y-coordinates) of the camera pixels in the TelescopeFrame.
-    weights : array-like
+    weights
         Weights for the camera pixels, usually the photoelectron charges.
-    ring : MuonRingContainer
+    ring
         Container with the fitted ring parameters, including center coordinates and radius.
-    threshold : float, optional
+    threshold
         Number of photoelectrons a bin must contain to be counted. Default is 30.
-    bins : int, optional
+    bins
         Number of bins to use for the histogram. Default is 30.
 
     Returns
@@ -145,7 +152,6 @@ def ring_completeness(
     threshold. The completeness is the ratio of the number of segments above the threshold
     to the total number of segments.
     """
-
     if hasattr(weights, "unit"):
         weights = weights.to_value(u.dimensionless_unscaled)
     angle = np.arctan2(
@@ -175,9 +181,9 @@ def ring_containment(ring: MuonRingContainer, camera_radius: Quantity) -> float:
 
     Parameters
     ----------
-    ring : MuonRingContainer
+    ring
         Container with the fitted ring parameters, including center coordinates and radius.
-    camera_radius : `astropy.units.Quantity`
+    camera_radius
         Radius of the camera's field of view (in degrees).
 
     Returns
@@ -254,7 +260,6 @@ def ring_intensity_parameters(
         and restricted by the outer ring width, i.e. in the strip between
         ring integration width and outer ring width.
     """
-
     dist = np.hypot(
         pixel_fov_lon - ring.center_fov_lon, pixel_fov_lat - ring.center_fov_lat
     )
@@ -320,7 +325,6 @@ def radial_light_distribution(
     the standard deviation, skewness, and excess kurtosis of the radial distances of the pixels
     from the center of the ring, weighted by the pixel intensities.
     """
-
     if np.sum(image) == 0:
         return (
             np.nan * u.deg,

@@ -1,9 +1,16 @@
+"""Download remote files and reuse local copies in the dataset cache.
+
+Downloads use partial files until they complete. A lock coordinates downloads
+to the same cache entry across processes.
+"""
+
 import logging
 import os
 from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
+from requests.auth import AuthBase
 from tqdm.auto import tqdm
 
 from ..version import __version__
@@ -16,20 +23,31 @@ log = logging.getLogger(__name__)
 USER_AGENT = f"ctapipe/{__version__}"
 
 
-def download_file(url, path, auth=None, chunk_size=10240, progress=False):
+def download_file(
+    url: str,
+    path: Path | str,
+    auth: tuple[str, str] | AuthBase | None = None,
+    chunk_size: int = 10240,
+    progress: bool = False,
+) -> None:
     """
-    Download a file. Will write to ``path + '.part'`` while downloading
-    and rename after successful download to the final name.
+    Download a file.
+
+    Will write to ``path + '.part'`` while downloading and rename after successful
+    download to the final name.
 
     Parameters
     ----------
-    url: str or url
+    url
         The URL to download
-    path: pathlib.Path or str
+    path
         Where to store the downloaded data.
-    auth: None or tuple of (username, password) or a request.AuthBase instance.
-    chunk_size: int
+    auth
+        Username and password pair or authentication handler for the HTTP request.
+    chunk_size
         Chunk size for writing the data file, 10 kB by default.
+    progress
+        Show a progress bar while downloading.
     """
     log.info(f"Downloading {url} to {path}")
     name = urlparse(url).path.split("/")[-1]
@@ -84,8 +102,44 @@ def get_cache_path(url, cache_name="ctapipe", env_override="CTAPIPE_CACHE"):
 
 
 def download_cached(
-    url, cache_name="ctapipe", auth=None, env_prefix="CTAPIPE_DATA_", progress=False
+    url: str,
+    cache_name: str = "ctapipe",
+    auth: bool | tuple[str, str] | AuthBase | None = None,
+    env_prefix: str = "CTAPIPE_DATA_",
+    progress: bool = False,
 ) -> Path:
+    """Get the local path to a URL, downloading it on a cache miss.
+
+    Use an existing cached file without contacting the server. A file lock
+    prevents concurrent downloads to the same cache entry.
+
+    Parameters
+    ----------
+    url
+        URL of the file to retrieve. Its host and path identify the cache entry.
+    cache_name
+        Directory name under the user's ``.cache`` directory. If
+        ``CTAPIPE_CACHE`` is set, it specifies the cache root instead.
+    auth
+        Authentication passed to the HTTP request. Use a (username, password)
+        pair or set this to True to read the pair from the environment.
+    env_prefix
+        Prefix for the ``USER`` and ``PASSWORD`` environment variables read
+        when ``auth=True`` and the file needs to be downloaded.
+    progress
+        Show a progress bar while downloading the file.
+
+    Returns
+    -------
+    pathlib.Path
+        Path to the cached file.
+
+    Raises
+    ------
+    KeyError
+        If ``auth=True``, the file is not cached, and a required credential
+        variable is missing.
+    """
     path = get_cache_path(url, cache_name=cache_name)
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_file = path.with_suffix(path.suffix + ".lock")
@@ -113,35 +167,35 @@ def download_cached(
 
 
 def download_file_cached(
-    name,
-    cache_name="ctapipe",
-    auth=None,
-    env_prefix="CTAPIPE_DATA_",
-    default_url="https://minio-cta.zeuthen.desy.de/dpps-testdata-public/data/",
-    progress=False,
-):
+    name: str | Path,
+    cache_name: str = "ctapipe",
+    auth: bool | tuple[str, str] | None = None,
+    env_prefix: str = "CTAPIPE_DATA_",
+    default_url: str = "https://minio-cta.zeuthen.desy.de/dpps-testdata-public/data/",
+    progress: bool = False,
+) -> Path:
     """
-    Downloads a file from a dataserver and caches the result locally
-    in ``$HOME/.cache/<cache_name>``.
-    If the file is found in the cache, no new download is performed.
+    Download a file and cache it locally.
+
+    Reuse files in ``$HOME/.cache/<cache_name>`` without downloading them again.
 
     Parameters
     ----------
-    name: str or pathlib.Path
+    name
         the name of the file, relative to the data server url
-    cache_name: str
+    cache_name
         What name to use for the cache directory
-    env_prefix: str
-        Prefix for the environt variables used for overriding the URL,
-        and providing username and password in case authentication is required.
-    auth: True, None or tuple of (username, password)
+    auth
         Authentication data for the request. Will be passed to ``requests.get``.
         If ``True``, read username and password for the request from
         the env variables ``env_prefix + 'USER'`` and ``env_prefix + PASSWORD``
-    default_url: str
+    env_prefix
+        Prefix for the environt variables used for overriding the URL,
+        and providing username and password in case authentication is required.
+    default_url
         The default url from which to download ``name``, can be overridden
         by setting the env variable ``env_prefix + URL``
-    progress: bool
+    progress
         Whether or not to show a progress bar for downloads
 
     Returns

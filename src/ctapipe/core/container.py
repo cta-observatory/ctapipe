@@ -1,6 +1,13 @@
+"""Define structured containers and their fields for passing data between components.
+
+Fields describe defaults, units, and validation constraints. Containers
+can be nested or grouped in maps keyed by identifiers such as telescope ID.
+"""
+
 import logging
 import warnings
 from collections import defaultdict
+from collections.abc import Iterator, KeysView
 from enum import Enum, auto
 from functools import partial
 from inspect import isclass
@@ -22,6 +29,8 @@ def _fqdn(obj):
 
 
 class FieldValidationError(ValueError):
+    """Raised when a value does not satisfy a container field's constraints."""
+
     pass
 
 
@@ -52,27 +61,26 @@ class Field[T]:
         The value passed to ``default`` should be immutable, as it is
         assigned as is to each new container instance.
         For mutable default values, use ``default_factory`` instead.
-    description : str
+    description
         Help text associated with the item
-    unit : str or astropy.units.core.UnitBase
+    default_factory
+        A callable providing a fresh instance as default value.
+    unit
         unit to convert to when writing output, or None for no conversion
-    ucd : str
+    ucd
         universal content descriptor (see Virtual Observatory standards)
-    type : type
-        expected type of value
-    dtype : None or np.dtype
+    dtype
         expected data type of the value, None to ignore in validation.
         Means value is expected to be a numpy array or astropy quantity
-    ndim : int or None
+    type
+        expected type of value
+    ndim
         expected dimensionality of the data, for arrays, None to ignore
-    allow_none : bool
+    allow_none
         if the value of None is given to this Field, skip validation
-    max_len : int
-        if type is str, max_len is the maximum number of bytes of the utf-8
-        encoded string to be used.
-    default_factory : Callable
-        A callable providing a fresh instance as default value.
-    time_resolution : TimeResolution | None
+    max_length
+        For string fields, the maximum number of bytes in the UTF-8 encoding.
+    time_resolution
         For time fields, whether to serialize as high or low resolution
         timestamp.
     """
@@ -169,19 +177,19 @@ class Field[T]:
 
     def __init__(
         self,
-        default=None,
-        description="",
+        default: Any = None,
+        description: str | None = "",
         *,
         default_factory: Type[T] | Callable[[], T] | None = None,
-        unit=None,
-        ucd=None,
-        dtype=None,
-        type=None,
-        ndim=None,
+        unit: str | UnitBase | None = None,
+        ucd: str | None = None,
+        dtype: DTypeLike | None = None,
+        type: type | None = None,
+        ndim: int | None = None,
         allow_none: bool = True,
         max_length: int | None = None,
         time_resolution: None | TimeResolution = None,
-    ):
+    ) -> None:
         self.default = default
         self.default_factory = default_factory
         self.description = description
@@ -267,21 +275,20 @@ class Field[T]:
 
         return desc
 
-    def validate(self, value):
+    def validate(self, value: Any) -> None:
         """
-        check that a given value is appropriate for this Field
+        Check that a given value is appropriate for this Field
 
         Parameters
         ----------
-        value: Any
+        value
            the value to test
 
         Raises
         ------
-        FieldValidationError:
+        FieldValidationError
             if the value is not valid
         """
-
         if self.allow_none and value is None:
             return
 
@@ -343,9 +350,30 @@ class Field[T]:
 
 
 class DeprecatedField(Field):
-    """used to mark which fields may be removed in next version"""
+    """used to mark which fields may be removed in next version
 
-    def __init__(self, default, description="", unit=None, ucd=None, reason=""):
+    Parameters
+    ----------
+    default
+        Default value assigned to the deprecated field.
+    description
+        Description of the field.
+    unit
+        Unit used when writing the field.
+    ucd
+        Virtual Observatory unified content descriptor.
+    reason
+        Explanation or replacement to include in the deprecation warning.
+    """
+
+    def __init__(
+        self,
+        default: object,
+        description: str = "",
+        unit: str | UnitBase | None = None,
+        ucd: str | None = None,
+        reason: str = "",
+    ) -> None:
         super().__init__(default=default, description=description, unit=unit, ucd=ucd)
         warnings.warn(f"Field {self} is deprecated. {reason}", DeprecationWarning)
         self.reason = reason
@@ -409,8 +437,7 @@ class ContainerMeta(type):
 
 
 class Container(metaclass=ContainerMeta):
-    """Generic class that can hold and accumulate data to be passed
-    between Components.
+    """Generic class that can hold and accumulate data to be passed between Components.
 
     The purpose of this class is to provide a flexible data structure
     that works a bit like a dict or blank Python class, but prevents
@@ -457,9 +484,16 @@ class Container(metaclass=ContainerMeta):
     Finally, a Container can have associated metadata via its
     `meta` attribute, which is a `dict` of keywords to values.
 
+    Parameters
+    ----------
+    prefix
+        Prefix for flattened field names. With None, use the container's default prefix.
+    **fields
+        Initial values keyed by field name. Omitted fields are initialized from their
+        defaults.
     """
 
-    def __init__(self, prefix=None, **fields):
+    def __init__(self, prefix: str | None = None, **fields: Any) -> None:
         self.meta = {}
         # __slots__ cannot be provided with defaults
         # via class variables, so we use a `default_prefix` class variable
@@ -484,35 +518,47 @@ class Container(metaclass=ContainerMeta):
     def __setitem__(self, key, value):
         return setattr(self, key, value)
 
-    def items(self, add_prefix=False):
-        """Generator over (key, value) pairs for the items"""
+    def items(self, add_prefix: bool = False) -> Iterator[tuple[str, Any]]:
+        """Generator over (key, value) pairs for the items
+
+        Parameters
+        ----------
+        add_prefix
+            Include the container's prefix in each emitted field name.
+        """
         if not add_prefix or self.prefix == "":
             return ((k, getattr(self, k)) for k in self.fields.keys())
 
         return ((self.prefix + "_" + k, getattr(self, k)) for k in self.fields.keys())
 
-    def keys(self):
+    def keys(self) -> KeysView[str]:
         """Get the keys of the container"""
         return self.fields.keys()
 
-    def values(self):
+    def values(self) -> Iterator[Any]:
         """Get the values of the container"""
         return (getattr(self, k) for k in self.fields.keys())
 
-    def as_dict(self, recursive=False, flatten=False, add_prefix=False, add_key=False):
+    def as_dict(
+        self,
+        recursive: bool = False,
+        flatten: bool = False,
+        add_prefix: bool = False,
+        add_key: bool = False,
+    ) -> dict[str, Any]:
         """
         Convert the `Container` into a dictionary
 
         Parameters
         ----------
-        recursive: bool
+        recursive
             sub-Containers should also be converted to dicts
-        flatten: type
+        flatten
             return a flat dictionary, with any sub-field keys generated
             by appending the sub-Container name.
-        add_prefix: bool
+        add_prefix
             include the container's prefix in the name of each item
-        add_key: bool
+        add_key
             include map key
         """
         if not recursive:
@@ -536,26 +582,27 @@ class Container(metaclass=ContainerMeta):
                 d[key] = val
         return d
 
-    def reset(self):
+    def reset(self) -> None:
         """
-        Reset all values back to their default values
-
-        Parameters
-        ----------
-        recursive: bool
-            If true, also reset all sub-containers
+        Reset all fields to their defaults, creating fresh values from factories.
         """
-
         for name, field in self.fields.items():
             if field.default_factory is not None:
                 setattr(self, name, field.default_factory())
             else:
                 setattr(self, name, field.default)
 
-    def update(self, **values):
+    def update(self, **values: Any) -> None:
         """
-        update more than one parameter at once (e.g. ``update(x=3,y=4)``
-        or ``update(**dict_of_values)``)
+        Update several container fields at once.
+
+        Pass fields as keyword arguments, for example ``update(x=3, y=4)`` or
+        ``update(**dict_of_values)``.
+
+        Parameters
+        ----------
+        **values
+            New values keyed by field name.
         """
         for key in values:
             self[key] = values[key]
@@ -576,16 +623,17 @@ class Container(metaclass=ContainerMeta):
             text.extend(lines)
         return "\n".join(text)
 
-    def validate(self):
+    def validate(self) -> None:
         """
-        Check that all fields in the Container have the expected characteristics (as
-        defined by the Field metadata).  This is not intended to be run every time a
-        Container is filled, since it is slow, only for testing a first event.
+        Validate the container fields against their metadata.
+
+        Validation can be slow. Typically, validate the first event rather than every
+        event.
 
         Raises
         ------
-        ValueError:
-            if the Container's values are not valid
+        FieldValidationError
+            If a field value does not satisfy its metadata constraints.
         """
         for name, field in self.fields.items():
             try:
@@ -597,12 +645,39 @@ class Container(metaclass=ContainerMeta):
 
 
 class Map[K, V](defaultdict[K, V]):
-    """A dictionary of sub-containers that can be added to a Container. This
-    may be used e.g. to store a set of identical sub-Containers (e.g. indexed
-    by ``tel_id`` or algorithm name).
+    """Store related subcontainers in a dictionary.
+
+    A container can use this mapping to group identical subcontainers by telescope ID or
+    algorithm name.
     """
 
-    def as_dict(self, recursive=False, flatten=False, add_prefix=False, add_key=False):
+    def as_dict(
+        self,
+        recursive: bool = False,
+        flatten: bool = False,
+        add_prefix: bool = False,
+        add_key: bool = False,
+    ) -> dict[Any, Any]:
+        """
+        Convert the map and optionally its nested values to a dict.
+
+        Parameters
+        ----------
+        recursive
+            Convert nested containers and maps to dictionaries.
+        flatten
+            With recursive conversion, merge the entries from nested values into
+            the output dictionary. Later entries overwrite duplicate keys.
+        add_prefix
+            Include container prefixes when converting nested containers.
+        add_key
+            When flattening, prefix each promoted key with its outer map key.
+
+        Returns
+        -------
+        dict
+            Dictionary of the map's entries.
+        """
         if not recursive:
             return dict(self.items())
         else:
@@ -626,8 +701,20 @@ class Map[K, V](defaultdict[K, V]):
                 d[key] = val
             return d
 
-    def reset(self, recursive=True):
-        """Calls all ``Container.reset`` for all values in the Map"""
+    def reset(self, recursive: bool = True) -> None:
+        """Forward a reset request to each container value.
+
+        Parameters
+        ----------
+        recursive
+            Value forwarded as ``recursive`` to each contained container's reset method.
+
+        Raises
+        ------
+        TypeError
+            If a member's reset method does not accept ``recursive``, as with
+            the default `Container.reset` implementation.
+        """
         for val in self.values():
             if isinstance(val, Container):
                 val.reset(recursive=recursive)

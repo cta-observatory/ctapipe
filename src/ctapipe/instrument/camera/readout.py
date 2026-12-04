@@ -4,6 +4,8 @@ Utilities for reading or working with Camera geometry files
 """
 
 import logging
+from os import PathLike
+from typing import Any, Self
 
 import numpy as np
 from astropy import units as u
@@ -23,7 +25,27 @@ def parse_dotted_version(version):
 
 
 class CameraReadout:
-    """Stores properties related to the readout of a Cherenkov Camera."""
+    """Stores properties related to the readout of a Cherenkov Camera.
+
+    Parameters
+    ----------
+    name
+        Name of the camera.
+    sampling_rate
+        Sampling frequency of the recorded waveforms.
+    reference_pulse_shape
+        Reference pulse shapes, with one row per gain channel.
+    reference_pulse_sample_width
+        Time step between samples of the reference pulse shape.
+    n_channels
+        Number of gain channels.
+    n_pixels
+        Number of camera pixels.
+    n_samples
+        Number of samples in a standard readout waveform.
+    n_samples_long
+        Number of samples in a long waveform, when available.
+    """
 
     CURRENT_TAB_VERSION = "3.0"
     SUPPORTED_TAB_VERSIONS = {"3.0"}
@@ -41,36 +63,37 @@ class CameraReadout:
 
     def __init__(
         self,
-        name,
-        sampling_rate,
-        reference_pulse_shape,
-        reference_pulse_sample_width,
-        n_channels,
-        n_pixels,
-        n_samples,
-        n_samples_long=None,
-    ):
+        name: str,
+        sampling_rate: u.Quantity,
+        reference_pulse_shape: np.ndarray,
+        reference_pulse_sample_width: u.Quantity,
+        n_channels: int,
+        n_pixels: int,
+        n_samples: int,
+        n_samples_long: int | None = None,
+    ) -> None:
         """Stores properties related to the readout of a Cherenkov Camera.
 
         Parameters
         ----------
-        name: str
+        name
              Camera name (e.g. NectarCam, LSTCam, ...)
-        sampling_rate : u.Quantity[frequency]
+        sampling_rate
             Sampling rate of the waveform
-        reference_pulse_shape : ndarray
+            Use units of frequency.
+        reference_pulse_shape
             Expected pulse shape for a signal in the waveform. 2 dimensional,
             first dimension is gain channel.
-        reference_pulse_sample_width : u.Quantity[time]
+        reference_pulse_sample_width
             The amount of time corresponding to each sample in the 2nd
             dimension of reference_pulse_shape
-        n_channels : int
+        n_channels
             Number of gain channels
-        n_pixels : int
+        n_pixels
             Number of pixels
-        n_samples : int
+        n_samples
             Number of waveform samples for normal events
-        n_samples_long : int or None
+        n_samples_long
             Number of waveform samples for long events. Not all cameras
             have long event types. Leave None if camera does not support long
             events.
@@ -118,7 +141,7 @@ class CameraReadout:
         return self.reference_pulse_shape.size
 
     @property
-    def reference_pulse_sample_time(self):
+    def reference_pulse_sample_time(self) -> u.Quantity:
         """
         Time axis for the reference pulse
         """
@@ -129,20 +152,20 @@ class CameraReadout:
         return u.Quantity(sample_time, u.ns)
 
     @classmethod
-    def from_name(cls, name="NectarCam", version=None):
+    def from_name(cls, name: str = "NectarCam", version: int | None = None) -> Self:
         """Construct a CameraReadout using the name of the camera and array.
 
         This expects that there is a resource accessible
         via `~ctapipe.utils.get_table_dataset` called
         ``"[array]-[camera].camreadout.fits.gz"`` or
-        ``"[array]-[camera]-[version].camgeom.fits.gz"``.
+        ``"[array]-[camera]-[version].camreadout.fits.gz"``.
 
         Parameters
         ----------
-        name: str
+        name
              Camera name (e.g. NectarCam, LSTCam, ...)
-        version:
-           camera version id (currently unused)
+        version
+            Version appended to the camera name as a three-digit suffix.
 
         Returns
         -------
@@ -159,7 +182,7 @@ class CameraReadout:
         table = get_table_dataset(tabname, role="dl0.tel.svc.camera")
         return CameraReadout.from_table(table)
 
-    def to_table(self):
+    def to_table(self) -> Table:
         """Convert this to an `astropy.table.Table`."""
         n_channels = self.n_channels
         columns = [
@@ -191,17 +214,21 @@ class CameraReadout:
         )
 
     @classmethod
-    def from_table(cls, url_or_table, **kwargs):
-        """Load a CameraReadout from an `astropy.table.Table` instance or a
-        file that is readable by `astropy.table.Table.read`.
+    def from_table(
+        cls, url_or_table: str | PathLike[str] | Table, **kwargs: Any
+    ) -> Self:
+        """Load the camera readout from a table or a file.
+
+        The input can be an `astropy.table.Table` or any file supported by its
+        :attr:`~astropy.table.Table.read` method.
 
         Parameters
         ----------
-        url_or_table: string or astropy.table.Table
+        url_or_table
             either input filename/url or a Table instance
-        kwargs: extra keyword arguments
-            extra arguments passed to `astropy.table.Table.read`, depending on
-            file type (e.g. format, hdu, path)
+        **kwargs
+            Extra keyword arguments passed to `astropy.table.Table.read` when
+            reading a file, such as ``format``, ``hdu``, or ``path``.
 
         """
         tab = url_or_table

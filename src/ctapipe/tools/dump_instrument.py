@@ -1,18 +1,22 @@
 """
-Dump instrumental descriptions in a monte-carlo (simtelarray) input file to
-FITS files that can be loaded independently (e.g. with
-CameraGeometry.from_table()).  The name of the output files are
-automatically generated.
+Export simulated instrument descriptions to FITS files.
+
+Output names are generated automatically. The files can be loaded independently,
+for example with
+`CameraGeometry.from_table <ctapipe.instrument.CameraGeometry.from_table>`.
 """
 
 import os
 import pathlib
+from typing import override
 
 import ctao_datamodel as dm
 import ctao_datamodel.models.dataproducts as dp
 from astropy.time import Time
 from ctao_datamodel.models.common import SiteID
 from traitlets import Instance
+
+from ctapipe.instrument.camera.description import CameraDescription
 
 from ..compat import ECSV_FMT
 from ..core import Provenance, Tool
@@ -25,6 +29,13 @@ __all__ = ["DumpInstrumentTool"]
 
 
 class DumpInstrumentTool(Tool):
+    """Export the instrument description from an event source.
+
+    Write camera geometry, readout, optics, and subarray information as
+    individual FITS or ECSV tables, one HDF5 file, or a CTAO service data
+    directory.
+    """
+
     description = Unicode(__doc__)
     name = "ctapipe-dump-instrument"
 
@@ -62,7 +73,8 @@ class DumpInstrumentTool(Tool):
 
     classes = [EventSource, meta.Contact, meta.Curation]
 
-    def setup(self):
+    @override
+    def setup(self) -> None:
 
         self.contact_info = meta.Contact(parent=self)
         self.curation_info = meta.Curation(parent=self)
@@ -80,7 +92,8 @@ class DumpInstrumentTool(Tool):
             )
             self.exit(1)
 
-    def start(self):
+    @override
+    def start(self) -> None:
         if self.outdir is None:
             self.outdir = pathlib.Path(os.getcwd())
 
@@ -95,13 +108,13 @@ class DumpInstrumentTool(Tool):
             self.write_optics_descriptions()
             self.write_subarray_description()
 
-    def finish(self):
+    @override
+    def finish(self) -> None:
         pass
 
     @staticmethod
     def _get_file_format_info(format_name):
-        """returns file extension + dict of required parameters for
-        Table.write"""
+        """Returns file extension + dict of required parameters for Table.write"""
         if format_name == "fits":
             return "fits.gz", dict()
         elif format_name == "ecsv":
@@ -109,22 +122,27 @@ class DumpInstrumentTool(Tool):
         else:
             raise NameError(f"format {format_name} not supported")
 
-    def write_camera_definitions(self):
-        """writes out camgeom and camreadout files for each camera"""
+    def write_camera_definitions(self) -> None:
+        """Writes out camgeom and camreadout files for each camera"""
         self.subarray.info(printer=self.log.info)
         for camera in self.subarray.camera_types:
             self.write_single_camera(camera)
 
-    def write_single_camera(self, camera, outdir=None, name_prefix=None):
+    def write_single_camera(
+        self,
+        camera: CameraDescription,
+        outdir: pathlib.Path | None = None,
+        name_prefix: str | None = None,
+    ) -> None:
         """Write out camera geometry and readout for a single camera.
 
         Parameters
         ----------
-        camera : CameraDescription
+        camera
             CameraDescription object to write out
-        outdir : Path, optional
+        outdir
             Directory to write files to. If None, uses self.outdir
-        name_prefix : str, optional
+        name_prefix
             Prefix for output filenames. If None, uses camera.name
         """
         outdir = self.outdir if outdir is None else outdir
@@ -154,8 +172,8 @@ class DumpInstrumentTool(Tool):
         except OSError as err:
             self.log.exception("couldn't write camera definition because: %s", err)
 
-    def write_optics_descriptions(self):
-        """writes out optics files for each telescope type"""
+    def write_optics_descriptions(self) -> None:
+        """Writes out optics files for each telescope type"""
         sub = self.subarray
         ext, args = self._get_file_format_info(self.format)
 
@@ -170,7 +188,13 @@ class DumpInstrumentTool(Tool):
                 "couldn't write optics description '%s' because: %s", filename, err
             )
 
-    def write_subarray_description(self):
+    def write_subarray_description(self) -> None:
+        """
+        Write the telescope layout as a separate table in the configured format.
+
+        The file name is derived from the subarray name. Its metadata records the
+        source file, and provenance records the output after a successful write.
+        """
         sub = self.subarray
         ext, args = self._get_file_format_info(self.format)
         tab = sub.to_table(kind="subarray", meta_convention="fits")
@@ -232,7 +256,7 @@ class DumpInstrumentTool(Tool):
         """Flatten CTAO product metadata for JSON or ECSV serialization."""
         return dm.flatten_model_instance(product)
 
-    def write_service_data(self, subarray_id=1, site=None):
+    def write_service_data(self, subarray_id: int = 1, site: str | None = None) -> None:
         """
         Write SubarrayDescription to service data directory structure.
 
@@ -241,9 +265,9 @@ class DumpInstrumentTool(Tool):
 
         Parameters
         ----------
-        subarray_id : int, optional
+        subarray_id
             Subarray ID to assign (default: 1)
-        site : str, optional
+        site
             Site name (e.g., "CTAO-North", "CTAO-South").
             If not provided, it will be inferred from the reference location.
         """

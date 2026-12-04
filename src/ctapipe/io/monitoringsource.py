@@ -7,6 +7,7 @@ from typing import Any
 
 import astropy.table
 import astropy.time
+from astropy.table import Table
 
 from ..containers import SubarrayEventContainer
 from ..core import TelescopeComponent
@@ -74,15 +75,17 @@ class MonitoringSource(TelescopeComponent):
         tel_id: int,
         monitoring_type: TelescopeMonitoringType,
         subtype: str | None = None,
-    ):
+    ) -> Table:
         """
-        Get the monitoring table for a given telescope monitoring type.
+        Get the monitoring table for a telescope.
 
         Parameters
         ----------
-        monitoring_type : MonitoringType
-            The type of monitoring data to retrieve.
-        subtype : str | None
+        tel_id
+            Telescope ID.
+        monitoring_type
+            Type of telescope monitoring data to retrieve.
+        subtype
             Optional subtype, e.g. for PIXEL_STATISTICS type
 
         Returns
@@ -109,9 +112,9 @@ class MonitoringSource(TelescopeComponent):
 
         Parameters
         ----------
-        monitoring_type : MonitoringType
+        monitoring_type
             The type of monitoring data to retrieve.
-        subtype : str | None
+        subtype
             Optional subtype
 
         Returns
@@ -139,11 +142,11 @@ class MonitoringSource(TelescopeComponent):
 
         Parameters
         ----------
-        time : astropy.time.Time
+        time
             Target timestamp(s). Can be scalar or array.
-        monitoring_type : MonitoringType
+        monitoring_type
             The type of monitoring data to retrieve.
-        subtype : str | None
+        subtype
             Optional subtype
 
         Returns
@@ -168,17 +171,19 @@ class MonitoringSource(TelescopeComponent):
         subtype: str | None = None,
     ) -> Any:
         """
-        Get monitoring values for specific timestamp(s).
+        Get monitoring values for a telescope at specific timestamps.
 
-        Performs interpolation or nearest-neighbor lookup as appropriate.
+        Uses interpolation or a lookup according to the monitoring data type.
 
         Parameters
         ----------
-        time : astropy.time.Time
+        tel_id
+            Telescope ID.
+        time
             Target timestamp(s). Can be scalar or array.
-        monitoring_type : MonitoringType
-            The type of monitoring data to retrieve.
-        subtype : str | None
+        monitoring_type
+            Type of telescope monitoring data to retrieve.
+        subtype
             Optional subtype
 
         Returns
@@ -195,7 +200,7 @@ class MonitoringSource(TelescopeComponent):
         """
 
     @abstractmethod
-    def fill_monitoring_container(self, event: SubarrayEventContainer):
+    def fill_monitoring_container(self, event: SubarrayEventContainer) -> None:
         """
         Fill the monitoring container for a given event.
 
@@ -209,7 +214,7 @@ class MonitoringSource(TelescopeComponent):
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             The event to fill. Uses event.tel[tel_id].dl0.trigger.time for
             telescope-level data selection.
         """
@@ -220,7 +225,7 @@ class MonitoringSource(TelescopeComponent):
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
-    def close(self):
+    def close(self) -> None:
         """Close this event source.
 
         No-op by default. Should be overridden by sources needing a cleanup-step

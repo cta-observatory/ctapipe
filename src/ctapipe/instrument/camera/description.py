@@ -2,6 +2,8 @@
 Classes pertaining to the description of a Cherenkov camera
 """
 
+from typing import Self
+
 from ctapipe.utils import find_all_matching_datasets
 
 from ..warnings import warn_from_name
@@ -13,16 +15,18 @@ __all__ = ["CameraDescription"]
 
 class CameraDescription:
     """
-    Describes a Cherenkov camera and its associated
-    `~ctapipe.instrument.CameraGeometry` and `~ctapipe.instrument.CameraReadout`
+    Describe a Cherenkov camera, its geometry, and its readout.
+
+    The associated objects are a `~ctapipe.instrument.CameraGeometry` and a
+    `~ctapipe.instrument.CameraReadout`.
 
     Parameters
     ----------
-    name: str
+    name
         Camera name (e.g. NectarCam, LSTCam, ...)
-    geometry: CameraGeometry
+    geometry
        The pixel geometry of this camera
-    readout: CameraReadout
+    readout
        The readout properties for this camera
     """
 
@@ -32,7 +36,9 @@ class CameraDescription:
         "readout",
     )
 
-    def __init__(self, name, geometry: CameraGeometry, readout: CameraReadout):
+    def __init__(
+        self, name: str, geometry: CameraGeometry, readout: CameraReadout
+    ) -> None:
         self.name = name
         self.geometry = geometry
         self.readout = readout
@@ -45,9 +51,10 @@ class CameraDescription:
         return self.geometry == other.geometry and self.readout == other.readout
 
     @classmethod
-    def get_known_camera_names(cls):
+    def get_known_camera_names(cls) -> list[str]:
         """
         Returns a list of camera names that are available currently on the system.
+
         Beware that the `from_name` method also tries to download camera descriptions
         from the data server, so this list might not be exhaustive.
 
@@ -55,23 +62,21 @@ class CameraDescription:
         -------
         list(str)
         """
-
         pattern = r"(.*)\.camgeom\.fits(\.gz)?"
         return find_all_matching_datasets(pattern, regexp_group=1)
 
     @classmethod
-    def from_name(cls, name):
+    def from_name(cls, name: str) -> Self:
         """Construct a CameraDescription from a camera name
 
         Parameters
         ----------
-        name: str
+        name
             Camera name (e.g. NectarCam, LSTCam, ...)
 
 
         Notes
         -----
-
         Warning: This method loads a pre-generated ``CameraDescription`` and is
         thus not guaranteed to be the same pixel ordering or even positions that
         correspond with event data! Therefore if you are analysing data, you

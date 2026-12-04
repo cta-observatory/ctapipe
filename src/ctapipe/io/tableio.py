@@ -5,16 +5,25 @@ Base functionality for reading and writing tabular data
 import re
 from abc import ABCMeta, abstractmethod
 from collections import defaultdict
+from collections.abc import Iterable, Iterator, Sequence
+from enum import Enum
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 from astropy.time import Time
-from astropy.units import Quantity
+from astropy.units import Quantity, UnitBase
+from numpy.typing import ArrayLike, NDArray
 
 from ctapipe.compat import COPY_IF_NEEDED
+from ctapipe.core.container import Container
 
 from ..core import Component
 from ..instrument import SubarrayDescription
 from ..time import ctao_high_res_to_time, time_to_ctao_high_res
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = [
     "TableReader",
@@ -37,12 +46,27 @@ class TableWriter(Component, metaclass=ABCMeta):
     where each `~ctapipe.core.Field` becomes a column.
     Subclasses of this implement specific output types.
 
+    Parameters
+    ----------
+    parent
+        Parent from which to inherit configuration and logging.
+        Mutually exclusive with ``config``.
+    add_prefix
+        Prefix column names with the container's prefix when writing.
+    **kwargs
+        Component configuration and trait values for the table writer.
+
     See Also
     --------
     ctapipe.io.HDF5TableWriter: Implementation of this base class for writing HDF5 files
     """
 
-    def __init__(self, parent=None, add_prefix=False, **kwargs):
+    def __init__(
+        self,
+        parent: "Component | Tool | None" = None,
+        add_prefix: bool = False,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(parent=parent, **kwargs)
         self._transform_regexps = defaultdict(dict)  # user requested, may be regexps
         self._transforms = defaultdict(dict)  # fully expanded explicit names
@@ -55,15 +79,16 @@ class TableWriter(Component, metaclass=ABCMeta):
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
-    def exclude(self, table_regexp, pattern):
-        """Exclude any columns (Fields) matching the pattern from being written. The
-        patterns are matched with re.fullmatch.
+    def exclude(self, table_regexp: str, pattern: str) -> None:
+        """Exclude matching fields when writing a table.
+
+        The patterns are matched with re.fullmatch.
 
         Parameters
         ----------
-        table_regexp: str
+        table_regexp
             regexp matching to match table name to apply exclusion
-        pattern: str
+        pattern
             regular expression string to match column name in the table
 
         """
@@ -78,17 +103,21 @@ class TableWriter(Component, metaclass=ABCMeta):
                         return True
         return False
 
-    def add_column_transform(self, table_name, col_name, transform):
-        """Add a transformation function for a column. This function will be called on
-        the value in the container before it is written to the output file.
+    def add_column_transform(
+        self, table_name: str, col_name: str, transform: "ColumnTransform"
+    ) -> None:
+        """Register a transform for one column.
+
+        This function will be called on the value in the container before it is written
+        to the output file.
 
         Parameters
         ----------
-        table_name: str
+        table_name
             identifier of table being written
-        col_name: str
+        col_name
             name of column in the table (or item in the Container).
-        transform: ColumnTransform
+        transform
             function that transforms input into output
 
         """
@@ -98,19 +127,22 @@ class TableWriter(Component, metaclass=ABCMeta):
             "Added transform: {}/{} -> {}".format(table_name, col_name, transform)
         )
 
-    def add_column_transform_regexp(self, table_regexp, col_regexp, transform):
-        """Add a transformation function for a set of columns and tables that match the
-        given regular expressions. Each requested transform pattern will be
-        turned into an explicit column transform when the table schema is built.
+    def add_column_transform_regexp(
+        self, table_regexp: str, col_regexp: str, transform: "ColumnTransform"
+    ) -> None:
+        """Register a transform for matching tables and columns.
+
+        Table and column names are matched by regular expression. Matches are resolved
+        into explicit column transforms when the table schema is built.
 
         Parameters
         ----------
-        table_name: regexp
-            pattern matching the table name (via re.matchall)
-        col_name: regexp
-            pattern matching the column name if the table name also matches
-            (via re.matchall)
-        transform: ColumnTransform
+        table_regexp
+            Regular expression required to match the full table name.
+        col_regexp
+            Regular expression required to match the full column name in a matching
+            table.
+        transform
             function that tranformns input value into output value
 
         """
@@ -124,20 +156,19 @@ class TableWriter(Component, metaclass=ABCMeta):
         )
 
     def _realize_regexp_transforms(self, table_name, containers):
-        """Loops though all requested transform regexps, checks if they apply the the
-        given table, if so, checks each Field in the given Container, and if
-        that matches, calls `self.add_column_transform(table, fieldname)` to
-        create an explicit (non-regexp) transform. This is done for speed
-        reasons: if we called the regexp for each table and each column, it adds
-        a significant overhead.
+        """Resolve transform patterns to specific fields for a table.
+
+        For each matching field in the container, register an explicit transform with
+        `add_column_transform`. This avoids checking the regular expressions for every
+        table and column on each write.
 
         This should be called when building the table schema.
 
         Parameters
         ----------
-        table_name: str
+        table_name : str
             table name
-        containers: List[Container]
+        containers : List[Container]
             List of containers to check
         """
         for table_regexp, column_regexp_dict in self._transform_regexps.items():
@@ -163,9 +194,15 @@ class TableWriter(Component, metaclass=ABCMeta):
                             )
 
     @abstractmethod
-    def write(self, table_name, containers, **kwargs):
+    def write(
+        self,
+        table_name: str,
+        containers: Container | Iterable[Container],
+        **kwargs: Any,
+    ) -> None:
         """
         Write the contents of the given container or containers to a table.
+
         The first call to write  will create a schema and initialize the table
         within the file.
         The shape of data within the container must not change between calls,
@@ -173,37 +210,37 @@ class TableWriter(Component, metaclass=ABCMeta):
 
         Parameters
         ----------
-        table_name: str
+        table_name
             name of table to write to
-        containers: ctapipe.core.Container or iterable thereof
+        containers
             container instance(s) to write
-        **kwargs:
+        **kwargs
             may be passed to a lower level implementation to set options
         """
         pass
 
     @abstractmethod
-    def open(self, filename, **kwargs):
+    def open(self, filename: str, **kwargs: Any) -> None:
         """
-        open an output file
+        Open an output file
 
         Parameters
         ----------
-        filename: str
+        filename
             output file name
-        kwargs:
+        **kwargs
             any extra args to pass to the subclass open method
         """
         pass
 
     @abstractmethod
-    def close(self):
+    def close(self) -> None:
         """Close open writer"""
         pass
 
     def _apply_col_transform(self, table_name, col_name, value):
         """
-        apply value transform function if it exists for this column
+        Apply value transform function if it exists for this column
         """
         if col_name in self._transforms[table_name]:
             tr = self._transforms[table_name][col_name]
@@ -213,13 +250,13 @@ class TableWriter(Component, metaclass=ABCMeta):
 
 class TableReader(Component, metaclass=ABCMeta):
     """
-    Base class for row-wise table readers. Generally methods that read a
-    full table at once are preferred to this method, since they are faster,
-    but this can be used to re-play a table row by row into a
-    `ctapipe.core.Container` class (the opposite of TableWriter)
+    Define the interface for reading table rows.
+
+    Prefer reading the whole table at once when feasible for performance. This interface
+    is useful for replaying rows as `ctapipe.core.Container` objects.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self._transforms = defaultdict(dict)
 
@@ -229,20 +266,23 @@ class TableReader(Component, metaclass=ABCMeta):
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
-    def add_column_transform(self, table_name, col_name, transform):
+    def add_column_transform(
+        self, table_name: str, col_name: str, transform: "ColumnTransform"
+    ) -> None:
         """
-        Add a transformation function for a column. This function will be
-        called on the value in the container before it is written to the
-        output file.
+        Register a column transform for reading a table.
+
+        The reader calls the transform's ``inverse`` method on stored values before
+        placing them in a container.
 
         Parameters
         ----------
-        table_name: str
-            identifier of table being written
-        col_name: str
-            name of column in the table (or item in the Container)
-        transform: callable
-            function that take a value and returns a new one
+        table_name
+            Name of the table being read.
+        col_name
+            Name of the column to transform.
+        transform
+            Transform whose inverse is applied to the stored value.
         """
         self._transforms[table_name][col_name] = transform
         self.log.debug(
@@ -251,7 +291,7 @@ class TableReader(Component, metaclass=ABCMeta):
 
     def _apply_col_transform(self, table_name, col_name, value):
         """
-        apply value transform function if it exists for this column
+        Apply value transform function if it exists for this column
         """
         if col_name in self._transforms[table_name]:
             tr = self._transforms[table_name][col_name]
@@ -259,29 +299,48 @@ class TableReader(Component, metaclass=ABCMeta):
         return value
 
     @abstractmethod
-    def read(self, table_name, containers, prefixes, **kwargs):
+    def read(
+        self,
+        table_name: str,
+        containers: type[Container] | Sequence[type[Container]],
+        prefixes: bool | str | Iterable[str] | None,
+        **kwargs: Any,
+    ) -> Iterator[Container | list[Container]]:
         """
-        Returns a generator that reads the next row from the table into the
-        given container.  The generator returns the same container. Note that
-        no containers are copied, the data are overwritten inside.
+        Yield table rows as containers.
+
+        The concrete reader determines how the containers are constructed.
 
         Parameters
         ----------
-        table_name: str
-            name of table to read from
-        containers: ctapipe.core.Container or iterable thereof
-            Container instance(s) to fill
-        prefixes: bool, str or iterable of str
-            prefixes used during writing of the table
+        table_name
+            Name of the table to read.
+        containers
+            Container classes to populate.
+        prefixes
+            How to match column prefixes used when writing the table.
+        **kwargs
+            Additional options supported by the concrete reader.
         """
         pass
 
     @abstractmethod
-    def open(self, filename, **kwargs):
+    def open(self, filename: str | Path, **kwargs: Any) -> None:
+        """
+        Open the input file for reading.
+
+        Parameters
+        ----------
+        filename
+            Path of the input file.
+        **kwargs
+            Additional options for the file backend.
+        """
         pass
 
     @abstractmethod
-    def close(self):
+    def close(self) -> None:
+        """Close the input file."""
         pass
 
 
@@ -298,34 +357,72 @@ class ColumnTransform(metaclass=ABCMeta):
     """
 
     @abstractmethod
-    def __call__(self, value):
+    def __call__(self, value: object) -> object:
+        """
+        Convert a column value to its representation for storage.
+
+        Parameters
+        ----------
+        value
+            Python or Astropy value, such as an array, quantity, or timestamp.
+
+        Returns
+        -------
+        object
+            Encoded value suitable for the table backend.
+        """
         pass
 
     @abstractmethod
-    def inverse(self, value):
-        """Invert the transformation applied in ``__call__``"""
+    def inverse(self, value: object) -> object:
+        """Invert the transformation applied in ``__call__``
+
+        Parameters
+        ----------
+        value
+            Stored column value to convert back to its in-memory representation.
+        """
         return value
 
     @abstractmethod
-    def get_meta(self, colname):
+    def get_meta(self, colname: str) -> dict[str, object]:
         """Metadata to be stored in the header information of the table
 
         Needs to fully describe the transformation so upon reading, the
         transformation can be inverted based on this metadata.
+
+        Parameters
+        ----------
+        colname
+            Column name used to form the keys of the transformation metadata.
         """
         return {}
 
 
 class TimeColumnTransform(ColumnTransform):
-    """A Column transformation that converts astropy time objects to a specific format."""
+    """A Column transformation that converts astropy time objects to a specific format.
 
-    def __init__(self, scale, format):
+    Parameters
+    ----------
+    scale
+        Astropy time scale used with standard Time formats, such as ``"tai"``.
+    format
+        Astropy Time output format, or ``"ctao_high_res"`` for the CTAO time encoding.
+    """
+
+    def __init__(self, scale: str, format: str) -> None:
         self.scale = scale
         self.format = format
 
-    def __call__(self, value: Time):
+    def __call__(self, value: Time) -> np.ndarray | np.generic | str | float:
         """
-        Convert an astropy time object to an mjd value in tai scale
+        Convert Astropy times to the configured storage format.
+
+        Parameters
+        ----------
+        value
+            Scalar or array of times to convert to the configured storage
+            representation.
         """
         # ctao_high_res is not implemented as an astropy format but using
         # conversion functions defined in ctapipe
@@ -334,7 +431,8 @@ class TimeColumnTransform(ColumnTransform):
         # for all other formats, use astropy mechanism
         return getattr(getattr(value, self.scale), self.format)
 
-    def inverse(self, value):
+    @override
+    def inverse(self, value: ArrayLike) -> Time:
         # ctao_high_res is not implemented as an astropy format but using
         # conversion functions defined in ctapipe
         if self.format == "ctao_high_res":
@@ -342,7 +440,8 @@ class TimeColumnTransform(ColumnTransform):
         # for all other formats, use astropy mechanism
         return Time(value, scale=self.scale, format=self.format, copy=COPY_IF_NEEDED)
 
-    def get_meta(self, colname):
+    @override
+    def get_meta(self, colname: str) -> dict[str, object]:
         return {
             f"CTAFIELD_{colname}_TRANSFORM": "time",
             f"CTAFIELD_{colname}_TIME_FORMAT": self.format,
@@ -351,18 +450,27 @@ class TimeColumnTransform(ColumnTransform):
 
 
 class QuantityColumnTransform(ColumnTransform):
-    """A Column Transform that transforms quantities to their values in the given unit"""
+    """A Column Transform that transforms quantities to their values in the given unit
 
-    def __init__(self, unit):
+    Parameters
+    ----------
+    unit
+        Unit whose numeric values are stored and whose units are restored when reading.
+    """
+
+    def __init__(self, unit: UnitBase | str) -> None:
         self.unit = unit
 
-    def __call__(self, value):
+    @override
+    def __call__(self, value: Quantity) -> np.ndarray | np.number:
         return value.to_value(self.unit)
 
-    def inverse(self, value):
+    @override
+    def inverse(self, value: ArrayLike) -> Quantity:
         return Quantity(value, self.unit, copy=COPY_IF_NEEDED)
 
-    def get_meta(self, colname):
+    @override
+    def get_meta(self, colname: str) -> dict[str, object]:
         return {
             f"CTAFIELD_{colname}_TRANSFORM": "quantity",
             f"CTAFIELD_{colname}_UNIT": self.unit.to_string("vounit"),
@@ -393,9 +501,27 @@ class FixedPointColumnTransform(ColumnTransform):
     values but be transformed back into -inf, nan, inf respectively.
 
     This is a lossy transformation.
+
+    Parameters
+    ----------
+    scale
+        Multiplier applied before rounding the source values to integers.
+    offset
+        Integer offset added after rounding to shift the stored range.
+    source_dtype
+        Numeric dtype used for the source values and decoded results.
+    target_dtype
+        Integer storage dtype. Its range determines the reserved codes for nonfinite
+        values.
     """
 
-    def __init__(self, scale, offset, source_dtype, target_dtype):
+    def __init__(
+        self,
+        scale: float,
+        offset: int,
+        source_dtype: np.dtype | str,
+        target_dtype: np.dtype | str,
+    ) -> None:
         self.scale = scale
         self.offset = offset
         self.source_dtype = np.dtype(source_dtype)
@@ -422,7 +548,8 @@ class FixedPointColumnTransform(ColumnTransform):
             self.minval = iinfo.min + 2
             self.maxval = iinfo.max - 1
 
-    def __call__(self, value):
+    @override
+    def __call__(self, value: ArrayLike) -> np.ndarray:
         is_scalar = np.array(value, copy=COPY_IF_NEEDED).shape == ()
         value = np.atleast_1d(value).astype(self.source_dtype, copy=COPY_IF_NEEDED)
 
@@ -446,7 +573,8 @@ class FixedPointColumnTransform(ColumnTransform):
 
         return result
 
-    def inverse(self, value):
+    @override
+    def inverse(self, value: ArrayLike) -> np.ndarray:
         is_scalar = np.array(value, copy=COPY_IF_NEEDED).shape == ()
         value = np.atleast_1d(value)
 
@@ -466,7 +594,8 @@ class FixedPointColumnTransform(ColumnTransform):
 
         return result
 
-    def get_meta(self, colname: str):
+    @override
+    def get_meta(self, colname: str) -> dict[str, object]:
         return {
             f"CTAFIELD_{colname}_TRANSFORM": "fixed_point",
             f"CTAFIELD_{colname}_TRANSFORM_SCALE": self.scale,
@@ -479,19 +608,28 @@ class FixedPointColumnTransform(ColumnTransform):
 
 
 class EnumColumnTransform(ColumnTransform):
-    """Store the value of an enum"""
+    """Store the value of an enum
 
-    def __init__(self, enum):
+    Parameters
+    ----------
+    enum
+        Enum class whose member values are stored and used to reconstruct the members.
+    """
+
+    def __init__(self, enum: type[Enum]) -> None:
         self.enum = enum
 
     @staticmethod
-    def __call__(value):
+    @override
+    def __call__(value: Enum) -> Any:
         return value.value
 
-    def inverse(self, value):
+    @override
+    def inverse(self, value: object) -> Enum:
         return self.enum(value)
 
-    def get_meta(self, colname):
+    @override
+    def get_meta(self, colname: str) -> dict[str, object]:
         return {
             f"CTAFIELD_{colname}_TRANSFORM": "enum",
             f"CTAFIELD_{colname}_ENUM": self.enum,
@@ -512,6 +650,13 @@ def encode_utf8_max_len(string, max_length):
     when truncating strings in hdf5 data of ctapipe
 
     See https://stackoverflow.com/a/56724327/3838691
+
+    Parameters
+    ----------
+    string : str
+        Text to encode as UTF-8.
+    max_length : int
+        Maximum number of encoded bytes. Truncation preserves complete UTF-8 characters.
     """
     utf8 = string.encode("utf-8")
 
@@ -534,13 +679,19 @@ class StringTransform(ColumnTransform):
 
     Should not be used anymore when tables starts supporting
     variable length strings in tables.
+
+    Parameters
+    ----------
+    max_length
+        Maximum width of the stored UTF-8 strings, in bytes.
     """
 
-    def __init__(self, max_length):
+    def __init__(self, max_length: int) -> None:
         self.max_length = max_length
         self.dtype = f"S{max_length:d}"
 
-    def __call__(self, value):
+    @override
+    def __call__(self, value: str | Iterable[str]) -> bytes | np.ndarray:
         if isinstance(value, str):
             return encode_utf8_max_len(value, self.max_length)
 
@@ -548,7 +699,8 @@ class StringTransform(ColumnTransform):
             [encode_utf8_max_len(v, self.max_length) for v in value]
         ).astype(self.dtype)
 
-    def inverse(self, value):
+    @override
+    def inverse(self, value: bytes | Iterable[bytes]) -> str | np.ndarray:
         if isinstance(value, bytes):
             return value.decode("utf-8")
 
@@ -557,7 +709,8 @@ class StringTransform(ColumnTransform):
         value = np.array(value, copy=COPY_IF_NEEDED)
         return np.array([v.decode("utf-8") for v in value])
 
-    def get_meta(self, colname):
+    @override
+    def get_meta(self, colname: str) -> dict[str, object]:
         return {
             f"CTAFIELD_{colname}_TRANSFORM": "string",
             f"CTAFIELD_{colname}_MAXLEN": self.max_length,
@@ -565,22 +718,32 @@ class StringTransform(ColumnTransform):
 
 
 class TelListToMaskTransform(ColumnTransform):
-    """convert variable-length list of tel_ids to a fixed-length mask"""
+    """convert variable-length list of tel_ids to a fixed-length mask
 
-    def __init__(self, subarray: SubarrayDescription):
+    Parameters
+    ----------
+    subarray
+        Subarray that defines the mask length and the order of telescope IDs along the
+        mask axis.
+    """
+
+    def __init__(self, subarray: SubarrayDescription) -> None:
         self._forward = subarray.tel_ids_to_mask
         self._inverse = subarray.tel_mask_to_tel_ids
 
-    def __call__(self, value):
+    @override
+    def __call__(self, value: int | ArrayLike | None) -> NDArray[np.bool_] | None:
         if value is None:
             return None
 
         return self._forward(value)
 
-    def inverse(self, value):
+    @override
+    def inverse(self, value: ArrayLike | None) -> NDArray[np.integer] | None:
         if value is None:
             return None
         return self._inverse(value)
 
-    def get_meta(self, colname):
+    @override
+    def get_meta(self, colname: str) -> dict[str, object]:
         return {f"CTAFIELD_{colname}_TRANSFORM": "tel_list_to_mask"}

@@ -6,6 +6,7 @@ import sys
 from argparse import ArgumentParser
 from collections import Counter
 from pathlib import Path
+from typing import override
 
 from tqdm.auto import tqdm
 from traitlets import List
@@ -170,7 +171,8 @@ class MergeTool(Tool):
 
     classes = [HDF5Merger]
 
-    def setup(self):
+    @override
+    def setup(self) -> None:
         # Get input Files
         args = self.parser.parse_args(self.extra_args)
         self.input_files.extend(args.input_files)
@@ -197,7 +199,8 @@ class MergeTool(Tool):
                 "Output path contained in input files. Fix your configuration / cli arguments."
             )
 
-    def start(self):
+    @override
+    def start(self) -> None:
         n_merged = 0
 
         for input_path in tqdm(
@@ -220,7 +223,8 @@ class MergeTool(Tool):
             len(self.input_files),
         )
 
-    def finish(self):
+    @override
+    def finish(self) -> None:
         # override activity meta with merge current activity
         current_activity = Provenance().current_activity
         self.merger.meta.activity = meta.activity_from_provenance(current_activity)

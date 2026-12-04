@@ -2,9 +2,13 @@
 High level image processing  (ImageProcessor Component)
 """
 
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
+from traitlets.config import Config
 
 from ctapipe.coordinates import TelescopeFrame
+from ctapipe.core.component import Component
 
 from ..containers import (
     ImageParametersContainer,
@@ -25,6 +29,9 @@ from .modifications import ImageModifier
 from .morphology import morphology_parameters
 from .statistics import descriptive_statistics
 from .timing import timing_parameters
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 # avoid use of base containers for unparameterized images
 DEFAULT_IMAGE_PARAMETERS = ImageParametersContainer()
@@ -58,6 +65,20 @@ class ImageProcessor(TelescopeComponent):
     Takes DL1/Image data and cleans and parametrizes the images into DL1/parameters.
 
     Should be run after CameraCalibrator to produce all DL1 information.
+
+    Parameters
+    ----------
+    subarray
+        Subarray supplying camera geometry for image cleaning and parameterization in
+        the telescope frame.
+    config
+        Configuration to use when no parent is provided.
+    parent
+        Parent from which to inherit configuration and logging.
+        Mutually exclusive with ``config``.
+    **kwargs
+        Trait values that override the configuration. For example, set
+        ``image_cleaner_type`` to choose the cleaning algorithm.
     """
 
     image_cleaner_type = ComponentName(
@@ -69,24 +90,31 @@ class ImageProcessor(TelescopeComponent):
     ).tag(config=True)
 
     def __init__(
-        self, subarray: SubarrayDescription, config=None, parent=None, **kwargs
-    ):
+        self,
+        subarray: SubarrayDescription,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
+        Set up image cleaning, modification, and parameterization.
+
+        Create the configured cleaner and image-quality query and cache camera
+        geometries in the telescope frame for parameterization.
+
         Parameters
         ----------
-        subarray: SubarrayDescription
-            Description of the subarray. Provides information about the
-            camera which are useful in calibration. Also required for
-            configuring the TelescopeParameter traitlets.
-        config: traitlets.loader.Config
-            Configuration specified by config file or cmdline arguments.
-            Used to set traitlet values.
-            This is mutually exclusive with passing a ``parent``.
-        parent: ctapipe.core.Component or ctapipe.core.Tool
-            Parent of this component in the configuration hierarchy,
-            this is mutually exclusive with passing ``config``
+        subarray
+            Telescope and camera descriptions used for processing and for resolving
+            telescope-dependent settings.
+        config
+            Configuration to use when no parent is provided.
+        parent
+            Parent from which to inherit configuration. Mutually exclusive with
+            ``config``.
+        **kwargs
+            Trait values that override the configuration.
         """
-
         super().__init__(subarray=subarray, config=config, parent=parent, **kwargs)
         self.subarray = subarray
         self.clean = ImageCleaner.from_name(
@@ -104,7 +132,21 @@ class ImageProcessor(TelescopeComponent):
             for tel_id in self.subarray.tel
         }
 
-    def __call__(self, event: SubarrayEventContainer):
+    def __call__(self, event: SubarrayEventContainer) -> None:
+        """
+        Clean and parameterize the DL1 images for all telescopes in an event.
+
+        Parameters
+        ----------
+        event
+            Event with DL1 camera images. The telescope images may be modified,
+            and their cleaning masks and image parameters are set in place.
+
+        Raises
+        ------
+        ValueError
+            If a telescope event has no DL1 image.
+        """
         for tel_event in event.tel.values():
             self._process_telescope_event(tel_event)
 

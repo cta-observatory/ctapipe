@@ -16,14 +16,17 @@ import uuid
 import warnings
 import zipfile
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import nullcontext
+from os import PathLike
 from pathlib import Path
+from typing import Any, Self
 
 import ctao_datamodel as dm
 import ctao_datamodel.models.dataproducts as dp
 import tables
 from astropy.io import fits
+from astropy.io.fits import Header
 from astropy.table import Table
 from astropy.time import Time
 from ctao_datamodel.models.common import SiteID
@@ -43,6 +46,8 @@ from traitlets import (
     validate,
 )
 from traitlets.config import Configurable
+
+from ctapipe.core.provenance import _ActivityProvenance
 
 from ..core.traits import AstroTime
 from ..utils import get_file_type
@@ -88,7 +93,7 @@ UNSUPPORTED_METADATA_FORMAT = (
 )
 
 
-def convert(value):
+def convert(value: object) -> object:
     """Convert a metadata value to a representation suitable for file headers.
 
     Values with a registered conversion are serialized to scalar or string values
@@ -128,7 +133,7 @@ class Contact(Configurable):
         self._modified = True
 
     @property
-    def modified(self):
+    def modified(self) -> bool:
         """Whether any configurable contact field was explicitly changed."""
         return self._modified
 
@@ -170,7 +175,7 @@ class Contact(Configurable):
         except ValidationError as err:
             raise TraitError(str(err)) from err
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         """Return the validated contact information as a JSON-compatible mapping."""
         return self.to_model().model_dump(mode="json")
 
@@ -248,7 +253,7 @@ class Curation(Configurable):
         self._modified = True
 
     @property
-    def modified(self):
+    def modified(self) -> bool:
         """Whether any configurable curation field was explicitly changed."""
         return self._modified
 
@@ -316,7 +321,7 @@ class Curation(Configurable):
         except ValidationError as err:
             raise TraitError(str(err)) from err
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         """Return the validated curation information as a JSON-compatible mapping."""
         return self.to_model().model_dump(mode="json")
 
@@ -469,7 +474,7 @@ class ProductMetadata(Configurable):
         self._modified = True
 
     @property
-    def modified(self):
+    def modified(self) -> bool:
         """Whether any configurable product field was explicitly changed."""
         return self._modified
 
@@ -514,7 +519,7 @@ class ProductMetadata(Configurable):
         """Validate configurable simulation overrides."""
         return _validate_simulation_overrides(proposal["value"])
 
-    def validate_meta(self):
+    def validate_meta(self) -> None:
         """Explicitly validate all configurable metadata."""
         _validate_model_field(
             dp.Product,
@@ -545,7 +550,7 @@ class ProductMetadata(Configurable):
         )
         _validate_simulation_overrides(self.simulation)
 
-    def to_model(self, **kwargs) -> dp.Product:
+    def to_model(self, **kwargs: Any) -> dp.Product:
         """Create a CTAO product and apply user-configured overrides.
 
         Parameters
@@ -603,7 +608,7 @@ class ProductMetadata(Configurable):
         except ValidationError as err:
             raise TraitError(str(err)) from err
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         """Return the configured product overrides as a plain mapping."""
         return {
             "description": self.description,
@@ -620,6 +625,12 @@ class Product(HasTraits):
 
     The fields describe the product identity, data levels, processing category,
     association, data model, and storage format used by the legacy metadata schema.
+
+    Parameters
+    ----------
+    **kwargs
+        Values for metadata fields. Supply ``data_levels`` as a list or as a
+        comma-separated string.
     """
 
     description = Unicode("unknown")
@@ -633,7 +644,7 @@ class Product(HasTraits):
     data_model_url = Unicode("unknown")
     format = Unicode()
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         if "data_levels" in kwargs:
             data_levels = kwargs["data_levels"]
             if isinstance(data_levels, str):
@@ -646,12 +657,12 @@ class Product(HasTraits):
 
     @default("creation_time")
     def default_time(self):
-        """return current time by default"""
+        """Return current time by default"""
         return Time.now().iso
 
     @default("id_")
     def default_product_id(self):
-        """default id is a UUID"""
+        """Default id is a UUID"""
         return str(uuid.uuid4())
 
     def __repr__(self):
@@ -689,12 +700,12 @@ class Activity(HasTraits):
     """Legacy CTA reference metadata for the activity producing a data product."""
 
     @classmethod
-    def from_provenance(cls, activity):
+    def from_provenance(cls, activity: dict) -> "Activity":
         """Create legacy activity metadata from a provenance record.
 
         Parameters
         ----------
-        activity : dict
+        activity
             Serialized ctapipe activity provenance.
 
         Returns
@@ -723,7 +734,7 @@ class Activity(HasTraits):
     # pylint: disable=no-self-use
     @default("start_time")
     def default_time(self):
-        """default time is now"""
+        """Default time is now"""
         return Time.now().iso
 
     def __repr__(self):
@@ -786,8 +797,9 @@ class Instrument(Configurable):
 
 
 def _to_dict(hastraits_instance, prefix=""):
-    """helper to convert a HasTraits to a dict with keys
-    in the required CTAO format (upper-case, space separated)
+    """Convert trait values to a dictionary with CTAO metadata keys.
+
+    The keys are uppercase and space-separated.
     """
     res = {}
 
@@ -819,12 +831,12 @@ class Reference(HasTraits):
     activity = Instance(Activity)
     instrument = Instance(Instrument)
 
-    def to_dict(self, fits=False):
+    def to_dict(self, fits: bool = False) -> dict:
         """Convert the reference metadata to a flat dictionary.
 
         Parameters
         ----------
-        fits : bool
+        fits
             If true, prefix keys with ``HIERARCH`` for use in FITS headers.
 
         Returns
@@ -843,12 +855,12 @@ class Reference(HasTraits):
         return meta
 
     @classmethod
-    def from_dict(cls, metadata):
+    def from_dict(cls, metadata: Mapping) -> Self:
         """Create a legacy reference record from flattened CTA metadata.
 
         Parameters
         ----------
-        metadata : collections.abc.Mapping
+        metadata
             Metadata containing flattened ``CTA ...`` keys. Unrelated keys are
             ignored.
 
@@ -893,22 +905,34 @@ class Reference(HasTraits):
         )
 
     @classmethod
-    def from_fits(cls, header):
-        """Create a legacy reference record from a FITS header."""
+    def from_fits(cls, header: Header) -> Self:
+        """Create a legacy reference record from a FITS header.
+
+        Parameters
+        ----------
+        header
+            FITS header containing the legacy ctapipe reference metadata cards.
+        """
         # for now, just use from_dict, but we might need special handling
         # of some keys
         return cls.from_dict(header)
 
     @classmethod
-    def from_json(cls, json_data):
-        """Create a legacy reference record from a JSON metadata mapping."""
+    def from_json(cls, json_data: Mapping) -> Self:
+        """Create a legacy reference record from a JSON metadata mapping.
+
+        Parameters
+        ----------
+        json_data
+            Decoded JSON metadata containing the legacy ctapipe reference fields.
+        """
         return cls.from_dict(json_data)
 
     def __repr__(self):
         return str(self.to_dict())
 
 
-def read_reference_metadata(path):
+def read_reference_metadata(path: str | PathLike[str]) -> Reference:
     """Read legacy CTA reference metadata from a supported file.
 
     The format is detected from the file contents. FITS (including gzip-compressed
@@ -916,7 +940,7 @@ def read_reference_metadata(path):
 
     Parameters
     ----------
-    path : path-like
+    path
         File containing legacy CTA reference metadata.
 
     Returns
@@ -1004,7 +1028,7 @@ class LegacyMetadataWarning(CTAPipeDeprecationWarning):
 
 
 def get_compatible_metadata_versions(
-    current_version=None,
+    current_version: str | None = None,
 ) -> set[str]:
     """Return metadata versions that can be migrated to the current version.
 
@@ -1014,7 +1038,7 @@ def get_compatible_metadata_versions(
 
     Parameters
     ----------
-    current_version : str, optional
+    current_version
         Target metadata version. If omitted, the current
         ``dp.Product.ctao_metadata_version`` is used.
 
@@ -1063,7 +1087,7 @@ def read_ctao_metadata(
 
     Parameters
     ----------
-    input_file : path-like or tables.File or zipfile.ZipFile
+    input_file
         Input file, open PyTables file handle, or open BagIt ZIP archive.
 
     Returns
@@ -1376,7 +1400,7 @@ def to_ctao_data_level(data_levels: Iterable[DataLevel]) -> dp.DataLevel | None:
 
     Parameters
     ----------
-    data_levels : collections.abc.Iterable of DataLevel
+    data_levels
         ctapipe data levels to convert.
 
     Returns
@@ -1466,12 +1490,12 @@ def _legacy_instrument_id(value: str | None) -> int | None:
         return None
 
 
-def metadata_to_product(metadata) -> dp.Product:
+def metadata_to_product(metadata: Mapping) -> dp.Product:
     """Convert flattened current CTAO metadata into a validated product model.
 
     Parameters
     ----------
-    metadata : collections.abc.Mapping
+    metadata
         Flattened product metadata. Unrelated entries are ignored.
 
     Returns
@@ -1493,12 +1517,12 @@ def metadata_to_product(metadata) -> dp.Product:
     )
 
 
-def activity_from_provenance(activity) -> dp.Activity:
+def activity_from_provenance(activity: _ActivityProvenance) -> dp.Activity:
     """Create CTAO activity metadata from a ctapipe provenance activity.
 
     Parameters
     ----------
-    activity : ctapipe.core.provenance._ActivityProvenance
+    activity
         Active or completed provenance activity.
 
     Returns
@@ -1525,19 +1549,22 @@ def activity_from_provenance(activity) -> dp.Activity:
 
 
 def write_product_metadata_hdf5(
-    product: dp.Product, h5file: tables.File, path="/", remove_legacy=False
-):
+    product: dp.Product,
+    h5file: tables.File,
+    path: str = "/",
+    remove_legacy: bool = False,
+) -> None:
     """Write a current CTAO product as flattened HDF5 attributes.
 
     Parameters
     ----------
-    product : ctao_datamodel.models.dataproducts.Product
+    product
         Validated CTAO product metadata to serialize.
-    h5file : tables.File
+    h5file
         Open PyTables file handle.
-    path : str
+    path
         Path of the existing HDF5 node receiving the attributes.
-    remove_legacy : bool
+    remove_legacy
         Remove legacy CTA reference attributes from the target node before writing.
     """
     metadata = dm.flatten_model_instance(product)
@@ -1572,17 +1599,17 @@ def _remove_legacy_metadata(h5file, path="/"):
             del node._v_attrs[name]
 
 
-def write_to_hdf5(metadata, h5file, path="/"):
+def write_to_hdf5(metadata: Mapping, h5file: tables.File, path: str = "/") -> None:
     """Write flattened metadata as attributes of an HDF5 node.
 
     Parameters
     ----------
-    metadata : collections.abc.Mapping
+    metadata
         Flat metadata, for example as generated by
         :func:`ctao_datamodel.flatten_model_instance` or :meth:`Reference.to_dict`.
-    h5file : tables.File
+    h5file
         Open PyTables file handle.
-    path : str
+    path
         Path of the existing HDF5 node receiving the attributes.
     """
     with warnings.catch_warnings():
@@ -1595,14 +1622,14 @@ def write_to_hdf5(metadata, h5file, path="/"):
 def write_product_metadata_fits_header(
     product: dp.Product,
     header: fits.Header,
-):
+) -> None:
     """Write CTAO product metadata to a FITS header.
 
     Parameters
     ----------
-    product : ctao_datamodel.models.dataproducts.Product
+    product
         Validated product metadata to serialize.
-    header : astropy.io.fits.Header
+    header
         Header updated in place with CTAO metadata keywords.
     """
     metadata = dm.instance_to_fits_header(product)

@@ -1,13 +1,31 @@
+"""Display Cherenkov cameras and telescope arrays interactively with Bokeh.
+
+Plot pixel values or telescope positions and update their colors as data
+change. Camera displays support image overlays and pixel selection.
+"""
+
 import sys
 from abc import ABCMeta
+from collections.abc import Callable, Sequence
 from tempfile import NamedTemporaryFile
+from typing import TYPE_CHECKING, Any
 
 import astropy.units as u
 import numpy as np
+from numpy.typing import ArrayLike
+
+from ctapipe.containers import HillasParametersContainer
+from ctapipe.coordinates.ground_frames import GroundFrame, TiltedGroundFrame
 
 from ..exceptions import OptionalDependencyMissing
 from ..instrument import CameraGeometry, PixelShape
 from .utils import build_hillas_overlay
+
+if TYPE_CHECKING:
+    from bokeh.models import GlyphRenderer
+    from matplotlib.typing import ColorType
+
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 try:
     from bokeh.io import output_file, output_notebook, push_notebook, show
@@ -51,7 +69,13 @@ CMAPS = {
 
 
 def palette_from_mpl_name(name):
-    """Create a bokeh palette from a matplotlib colormap name"""
+    """Create a bokeh palette from a matplotlib colormap name
+
+    Parameters
+    ----------
+    name : str
+        Name of a built-in Bokeh palette alias or a Matplotlib colormap.
+    """
     if name in CMAPS:
         return CMAPS[name]
 
@@ -68,14 +92,23 @@ def palette_from_mpl_name(name):
 
 def is_notebook():
     """
-    Returns True if currently running in a notebook session,
-    see https://stackoverflow.com/a/37661854/3838691
+    Check whether the notebook kernel module has been imported.
+
+    The check tests for ``ipykernel`` in ``sys.modules``. See
+    https://stackoverflow.com/a/37661854/3838691 for the detection approach.
     """
     return "ipykernel" in sys.modules
 
 
 def generate_hex_vertices(geom):
-    """Generate vertices of pixels for a hexagonal grid camera geometry"""
+    """Generate vertices of pixels for a hexagonal grid camera geometry
+
+    Parameters
+    ----------
+    geom : CameraGeometry
+        Geometry supplying the pixel centers, widths, and rotation for the hexagon
+        vertices.
+    """
     phi = np.arange(0, 2 * np.pi, np.pi / 3)
 
     # apply pixel rotation and conversion from flat top to pointy top
@@ -95,7 +128,14 @@ def generate_hex_vertices(geom):
 
 
 def generate_square_vertices(geom):
-    """Generate vertices of pixels for a square grid camera geometry"""
+    """Generate vertices of pixels for a square grid camera geometry
+
+    Parameters
+    ----------
+    geom : CameraGeometry
+        Geometry supplying the pixel centers and side lengths for the axis-aligned
+        square vertices.
+    """
     unit = geom.pix_x.unit
     width = geom.pixel_width.to_value(unit) / 2
     x = geom.pix_x.to_value(unit)
@@ -110,16 +150,30 @@ def generate_square_vertices(geom):
 
 
 class BokehPlot(metaclass=ABCMeta):
-    """Base class for bokeh plots"""
+    """Base class for bokeh plots
+
+    Parameters
+    ----------
+    use_notebook
+        Enable notebook display. None detects whether code is running in a notebook.
+    autoscale
+        Adjust the color limits automatically when display values change.
+    cmap
+        Colormap name or sequence of color specifications.
+    norm
+        Linear or logarithmic normalization, or an existing continuous color mapper.
+    **figure_kwargs
+        Options forwarded to `bokeh.plotting.figure`.
+    """
 
     def __init__(
         self,
-        use_notebook=None,
-        autoscale=True,
-        cmap="inferno",
-        norm="lin",
-        **figure_kwargs,
-    ):
+        use_notebook: bool | None = None,
+        autoscale: bool = True,
+        cmap: str | Sequence[str] = "inferno",
+        norm: "str | ContinuousColorMapper" = "lin",
+        **figure_kwargs: Any,
+    ) -> None:
         # only use autoshow / use_notebook by default if we are in a notebook
         self._use_notebook = use_notebook if use_notebook is not None else is_notebook()
         self._patches = None
@@ -145,7 +199,7 @@ class BokehPlot(metaclass=ABCMeta):
                 if isinstance(tool, BoxZoomTool):
                     tool.match_aspect = True
 
-    def show(self):
+    def show(self) -> None:
         """Display the figure"""
         if self._use_notebook:
             output_notebook()
@@ -158,12 +212,13 @@ class BokehPlot(metaclass=ABCMeta):
 
         self._handle = show(self.figure, notebook_handle=self._use_notebook)
 
-    def update(self):
+    def update(self) -> None:
         """Update the figure"""
         if self._use_notebook and self._handle:
             push_notebook(handle=self._handle)
 
-    def add_colorbar(self):
+    def add_colorbar(self) -> None:
+        """Add a colorbar to the right of the figure using the current color mapper."""
         self._color_bar = ColorBar(
             color_mapper=self._color_mapper,
             label_standoff=12,
@@ -173,13 +228,27 @@ class BokehPlot(metaclass=ABCMeta):
         self.figure.add_layout(self._color_bar, "right")
         self.update()
 
-    def set_limits_minmax(self, zmin, zmax):
-        """Set the limits of the color range to ``zmin`` / ``zmax``"""
+    def set_limits_minmax(self, zmin: float, zmax: float) -> None:
+        """Set the limits of the color range to ``zmin`` / ``zmax``
+
+        Parameters
+        ----------
+        zmin
+            Lower limit of the color scale in the units of the displayed values.
+        zmax
+            Upper limit of the color scale in the units of the displayed values.
+        """
         self._color_mapper.update(low=zmin, high=zmax)
         self.update()
 
-    def set_limits_percent(self, percent=95):
-        """Set the limits to min / fraction of max value"""
+    def set_limits_percent(self, percent: float = 95) -> None:
+        """Set the upper color limit to a fraction of the data range.
+
+        Parameters
+        ----------
+        percent
+            Percentage of the data range to keep, measured upward from the minimum.
+        """
         low = np.nanmin(self.datasource.data["values"])
         high = np.nanmax(self.datasource.data["values"])
 
@@ -187,13 +256,19 @@ class BokehPlot(metaclass=ABCMeta):
         self.set_limits_minmax(low, high - (1.0 - frac) * (high - low))
 
     @property
-    def cmap(self):
+    def cmap(self) -> Sequence[str]:
         """Get the current colormap"""
         return self._palette
 
     @cmap.setter
-    def cmap(self, cmap):
-        """Set colormap"""
+    def cmap(self, cmap: str | Sequence[str]) -> None:
+        """Set colormap
+
+        Parameters
+        ----------
+        cmap
+            Colormap name or sequence of colors to use as the palette.
+        """
         if isinstance(cmap, str):
             cmap = palette_from_mpl_name(cmap)
 
@@ -212,7 +287,7 @@ class BokehPlot(metaclass=ABCMeta):
         else:
             self._color_mapper.update(low=self._color_mapper.low)
 
-    def clear_overlays(self):
+    def clear_overlays(self) -> None:
         """Remove any added overlays from the figure"""
         while self._annotations:
             self.figure.renderers.remove(self._annotations.pop())
@@ -220,7 +295,7 @@ class BokehPlot(metaclass=ABCMeta):
         while self._labels:
             self.figure.center.remove(self._labels.pop())
 
-    def rescale(self):
+    def rescale(self) -> None:
         """Scale pixel colors to min/max range"""
         low = self.datasource.data["values"].min()
         high = self.datasource.data["values"].max()
@@ -233,7 +308,7 @@ class BokehPlot(metaclass=ABCMeta):
         self.set_limits_minmax(low, high)
 
     @property
-    def norm(self):
+    def norm(self) -> "ContinuousColorMapper":
         """
         The norm instance of the Display
 
@@ -246,8 +321,15 @@ class BokehPlot(metaclass=ABCMeta):
         return self._color_mapper
 
     @norm.setter
-    def norm(self, norm):
-        """Set the norm"""
+    def norm(self, norm: "str | ContinuousColorMapper") -> None:
+        """Set the norm
+
+        Parameters
+        ----------
+        norm
+            Use ``"lin"`` for a linear scale, ``"log"`` for a logarithmic scale, or pass
+            a continuous color mapper.
+        """
         if not isinstance(norm, ContinuousColorMapper):
             if norm == "lin":
                 norm = LinearColorMapper
@@ -273,36 +355,39 @@ class CameraDisplay(BokehPlot):
 
     Parameters
     ----------
-    geometry: CameraGeometry
+    geometry
         CameraGeometry for the display
-    image: array
+    image
         Values to display for each pixel
-    cmap: str or bokeh.palette.Palette
+    cmap
         matplotlib colormap name or bokeh palette for color mapping values
-    norm: str or bokeh.
+    norm
         lin, log, symlog or a bokeh.models.ColorMapper instance
-    autoscale: bool
+    autoscale
         Whether to automatically adjust color range after updating image
-    use_notebook: bool or None
+    title
+        Plot title. By default, use the camera geometry and frame name
+        if a geometry is supplied.
+    use_notebook
         Whether to use bokehs notebook output. If None, tries to autodetect
         running in a notebook.
-
-    **figure_kwargs are passed to bokeh.plots.figure
+    **figure_kwargs
+        Keyword arguments forwarded to `bokeh.plotting.figure`.
     """
 
     def __init__(
         # same options as MPL display
         self,
-        geometry: CameraGeometry = None,
-        image=None,
-        cmap="inferno",
-        norm="lin",
-        autoscale=True,
-        title=None,
+        geometry: CameraGeometry | None = None,
+        image: np.ndarray | None = None,
+        cmap: str | Sequence[str] = "inferno",
+        norm: "str | ContinuousColorMapper" = "lin",
+        autoscale: bool = True,
+        title: str | None = None,
         # bokeh specific options
-        use_notebook=None,
-        **figure_kwargs,
-    ):
+        use_notebook: bool | None = None,
+        **figure_kwargs: Any,
+    ) -> None:
         super().__init__(
             use_notebook=use_notebook,
             cmap=cmap,
@@ -384,28 +469,44 @@ class CameraDisplay(BokehPlot):
                 x="xs", y="ys", radius="radius", **kwargs
             )
 
-    def enable_pixel_picker(self, callback):
-        """Call ``callback`` when a pixel is clicked"""
+    def enable_pixel_picker(
+        self, callback: Callable[[str, list[int], list[int]], object]
+    ) -> None:
+        """Call ``callback`` when a pixel is clicked
+
+        Parameters
+        ----------
+        callback
+            Callback taking ``(attr, old, new)`` when the Bokeh selection indices
+            change.
+        """
         if self._tap_tool is None:
             self.figure.add_tools(TapTool())
         self.datasource.selected.on_change("indices", callback)
 
-    def highlight_pixels(self, pixels, color="green", linewidth=1, alpha=0.75):
+    def highlight_pixels(
+        self,
+        pixels: ArrayLike | slice,
+        color: "ColorType" = "green",
+        linewidth: float = 1,
+        alpha: float = 0.75,
+    ) -> None:
         """
         Highlight the given pixels with a colored line around them
 
         Parameters
         ----------
-        pixels : index-like
+        pixels
             The pixels to highlight.
             Can either be a list or array of integers or a
             boolean mask of length number of pixels
-        color: a matplotlib conform color
+        color
             the color for the pixel highlighting
-        linewidth: float
+        linewidth
             linewidth of the highlighting in points
-        alpha: 0 <= alpha <= 1
+        alpha
             The transparency
+            The alpha value ranges from 0 to 1.
         """
         n_pixels = self._geometry.n_pixels
         pixels = np.asanyarray(pixels)
@@ -426,13 +527,19 @@ class CameraDisplay(BokehPlot):
         self.update()
 
     @property
-    def geometry(self):
+    def geometry(self) -> CameraGeometry | None:
         """Get the current geometry"""
         return self._geometry
 
     @geometry.setter
-    def geometry(self, new_geometry):
-        """Set the geometry"""
+    def geometry(self, new_geometry: CameraGeometry) -> None:
+        """Set the geometry
+
+        Parameters
+        ----------
+        new_geometry
+            Geometry with which to rebuild the camera glyphs and reset the data source.
+        """
         self._geometry = new_geometry
         if self._patches in self.figure.renderers:
             self.figure.renderers.remove(self._patches)
@@ -442,35 +549,49 @@ class CameraDisplay(BokehPlot):
         self.update()
 
     @property
-    def image(self):
+    def image(self) -> np.ndarray:
         """Get the current image"""
         return self.datasource.data["values"]
 
     @image.setter
-    def image(self, new_image):
-        """Set the image"""
+    def image(self, new_image: ArrayLike) -> None:
+        """Set the image
+
+        Parameters
+        ----------
+        new_image
+            Values in the pixel order of the current camera geometry.
+        """
         self.datasource.patch({"values": [(slice(None), new_image)]})
         if self.autoscale:
             self.rescale()
 
-    def add_ellipse(self, centroid, length, width, angle, asymmetry=0.0, **kwargs):
+    def add_ellipse(
+        self,
+        centroid: tuple[float, float],
+        length: float,
+        width: float,
+        angle: float,
+        asymmetry: float = 0.0,
+        **kwargs: Any,
+    ) -> "GlyphRenderer":
         """
-        plot an ellipse on top of the camera
+        Plot an ellipse on top of the camera
 
         Parameters
         ----------
-        centroid: (float, float)
+        centroid
             position of centroid
-        length: float
+        length
             major axis
-        width: float
+        width
             minor axis
-        angle: float
+        angle
             rotation angle wrt x-axis about the centroid, anticlockwise, in radians
-        asymmetry: float
+        asymmetry
             3rd-order moment for directionality if known
-        kwargs:
-            any MatPlotLib style arguments to pass to the Ellipse patch
+        **kwargs
+            Additional properties passed to the Bokeh Ellipse glyph.
         """
         ellipse = Ellipse(
             x=centroid[0],
@@ -487,21 +608,28 @@ class CameraDisplay(BokehPlot):
         return ellipse
 
     def overlay_moments(
-        self, hillas_parameters, with_label=True, keep_old=False, n_sigma=1, **kwargs
-    ):
-        """helper to overlay ellipse from a `~ctapipe.containers.HillasParametersContainer` structure
+        self,
+        hillas_parameters: HillasParametersContainer,
+        with_label: bool = True,
+        keep_old: bool = False,
+        n_sigma: float = 1,
+        **kwargs: Any,
+    ) -> None:
+        """Helper to overlay ellipse from a `~ctapipe.containers.HillasParametersContainer` structure
 
         Parameters
         ----------
-        hillas_parameters: `~ctapipe.containers.HillasParametersContainer`
+        hillas_parameters
             structuring containing Hillas-style parameterization
-        with_label: bool
+        with_label
             If True, show coordinates of centroid and width and length
-        keep_old: bool
+        keep_old
             If True, to not remove old overlays
-        kwargs: key=value
-            any style keywords to pass to matplotlib (e.g. color='red'
-            or linewidth=6)
+        n_sigma
+            Scale the ellipse's semi-axes by this many Hillas lengths and widths.
+        **kwargs
+            Style options for the Bokeh ellipse glyph, such as ``line_color``
+            or ``line_width``.
         """
         if not keep_old:
             self.clear_overlays()
@@ -556,47 +684,47 @@ class ArrayDisplay(BokehPlot):
 
     Parameters
     ----------
-    subarray: ctapipe.instrument.SubarrayDescription
+    subarray
         the array layout to display
-    values: array
+    values
         Value to display for each telescope. If None, the telescope type will
         be used.
-    scale: float
+    scale
         scaling between telescope mirror radius in m to displayed size
-    title: str
-        title of array plot
-    alpha: float
+    alpha
         Alpha value for telescopes
-    cmap: str or bokeh.palette.Palette
+    title
+        title of array plot
+    cmap
         matplotlib colormap name or bokeh palette for color mapping values
-    norm: str or bokeh.
+    norm
         lin, log, symlog or a bokeh.models.ColorMapper instance
-    radius: Union[float, list, None]
+    radius
         set telescope radius to value, list/array of values. If None, radius
         is taken from the telescope's mirror size.
-    use_notebook: bool or None
+    use_notebook
         Whether to use bokehs notebook output. If None, tries to autodetect
         running in a notebook.
-    frame: GroundFrame or TiltedGroundFrame
+    frame
         If given, transform telescope positions into this frame
-
-    **figure_kwargs are passed to bokeh.plots.figure
+    **figure_kwargs
+        Keyword arguments forwarded to `bokeh.plotting.figure`.
     """
 
     def __init__(
         self,
-        subarray,
-        values=None,
-        scale=5.0,
-        alpha=1.0,
-        title=None,
-        cmap=None,
-        norm="lin",
-        radius=None,
-        use_notebook=None,
-        frame=None,
-        **figure_kwargs,
-    ):
+        subarray: "SubarrayDescription",
+        values: np.ndarray | None = None,
+        scale: float = 5.0,
+        alpha: float = 1.0,
+        title: str | None = None,
+        cmap: str | Sequence[str] | None = None,
+        norm: "str | ContinuousColorMapper" = "lin",
+        radius: float | list[float] | None = None,
+        use_notebook: bool | None = None,
+        frame: GroundFrame | TiltedGroundFrame | None = None,
+        **figure_kwargs: Any,
+    ) -> None:
         if title is None:
             frame_name = (frame or subarray.tel_coords.frame).__class__.__name__
             title = f"{subarray.name} ({frame_name})"
@@ -694,13 +822,19 @@ class ArrayDisplay(BokehPlot):
         self.datasource.update(data=data)
 
     @property
-    def values(self):
+    def values(self) -> np.ndarray:
         """Get the current image"""
         return self.datasource.data["values"]
 
     @values.setter
-    def values(self, new_values):
-        """Set the image"""
+    def values(self, new_values: ArrayLike) -> None:
+        """Set the values used to color the telescopes.
+
+        Parameters
+        ----------
+        new_values
+            Values in the telescope order of the displayed subarray.
+        """
         # currently displaying telescope types
         if self._patches.glyph.fill_color["field"] == "type":
             self.norm = "lin"

@@ -1,3 +1,10 @@
+"""Read SimTelArray event files and expose simulated events to ctapipe.
+
+`SimTelEventSource` reads the EventIO format and supplies the instrument
+description along with raw and calibrated waveforms. The module also reads
+simulation and atmosphere metadata.
+"""
+
 import enum
 import pathlib
 import warnings
@@ -5,12 +12,16 @@ from contextlib import nullcontext
 from enum import Enum, IntFlag, auto, unique
 from gzip import GzipFile
 from io import BufferedReader
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 from astropy import units as u
 from astropy.coordinates import Angle, EarthLocation, SkyCoord
 from astropy.table import Table
 from astropy.time import Time
+from traitlets.config import Config
+
+from ctapipe.core.component import Component
 
 from ..atmosphere import (
     AtmosphereDensityProfile,
@@ -77,6 +88,9 @@ from ..instrument.guess import (
 from ..utils.arrays import cached_arange
 from .datalevels import DataLevel
 from .eventsource import EventSource
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 try:
     from eventio import SimTelFile
@@ -225,7 +239,13 @@ NANOSECONDS_PER_DAY = (1 * u.day).to_value(u.ns)
 
 
 def parse_simtel_time(simtel_time):
-    """Convert a unix time second / nanosecond tuple into astropy.time.Time"""
+    """Convert a unix time second / nanosecond tuple into astropy.time.Time
+
+    Parameters
+    ----------
+    simtel_time : tuple of int
+        sim_telarray timestamp as Unix seconds and additional nanoseconds, in UTC.
+    """
     return Time(
         simtel_time[0],
         simtel_time[1] * 1e-9,
@@ -251,7 +271,18 @@ def _location_from_meta(global_meta):
 
 
 def build_camera(simtel_telescope, telescope, frame):
-    """Create CameraDescription from eventio data structures"""
+    """Create CameraDescription from eventio data structures
+
+    Parameters
+    ----------
+    simtel_telescope : dict
+        eventio telescope description containing the sim_telarray camera and pixel
+        settings and organization.
+    telescope : GuessingResult
+        Inferred telescope description supplying the camera name.
+    frame : CameraFrame
+        Coordinate frame to assign to the camera geometry.
+    """
     camera_settings = simtel_telescope["camera_settings"]
     pixel_settings = simtel_telescope["pixel_settings"]
     camera_organization = simtel_telescope["camera_organization"]
@@ -345,12 +376,12 @@ def _telescope_from_meta(telescope_meta, mirror_area):
 
 def apply_simtel_r1_calibration(r0_waveforms, pedestal, factor, calib_shift=0.0):
     """
-    Perform the R1 calibration for R0 simtel waveforms. This includes:
-        - Pedestal subtraction
-        - Conversion of samples into units proportional to photoelectrons
-          (If the full signal in the waveform was integrated, then the resulting
-          value would be in photoelectrons.)
-          (Also applies flat-fielding)
+    Calibrate raw simtel waveforms from R0 to R1.
+
+    Subtract the pedestal and multiply by the conversion factor for each
+    pixel and gain channel. The factor includes flat-fielding and scales
+    the samples so the integrated signal is in photoelectrons. Apply the
+    optional calibration offset after conversion.
 
     Parameters
     ----------
@@ -364,7 +395,7 @@ def apply_simtel_r1_calibration(r0_waveforms, pedestal, factor, calib_shift=0.0)
         Conversion factor between R0 waveform samples and ~p.e., stored in the
         simtel file for each gain channel
         Shape: (n_channels, n_pixels)
-    calib_shift: float
+    calib_shift : float
         Shift the resulting R1 output in p.e. for simulating miscalibration.
         Defaults to no shift.
 
@@ -417,8 +448,10 @@ def apply_gain_selection(r0_waveforms, r1_waveforms, gain_selector):
 @unique
 class AtmosphereProfileKind(Enum):
     """
-    choice for which kind of atmosphere density profile to load if more than
-    one is present"""
+    Choose the atmosphere profile to load from a simulation file.
+
+    The choice applies when the file contains more than one profile.
+    """
 
     #: Don't load a profile
     NONE = auto()
@@ -434,15 +467,16 @@ class AtmosphereProfileKind(Enum):
 
 
 def read_atmosphere_profile_from_simtel(
-    simtelfile: str | pathlib.Path | SimTelFile, kind=AtmosphereProfileKind.AUTO
+    simtelfile: str | pathlib.Path | SimTelFile,
+    kind: AtmosphereProfileKind | str = AtmosphereProfileKind.AUTO,
 ) -> TableAtmosphereDensityProfile | None:
     """Read an atmosphere profile from a SimTelArray file as an astropy Table
 
     Parameters
     ----------
-    simtelfile: str | SimTelFile
+    simtelfile
         filename of a SimTelArray file containing an atmosphere profile
-    kind: AtmosphereProfileKind | str
+    kind
         which type of model to load. In AUTO mode, table is tried first,
         and if it doesn't exist, fivelayer is used.
 
@@ -549,6 +583,19 @@ class SimTelEventSource(EventSource):
     If these parameters are not included in the input data, ctapipe will
     fallback guesses these based on available data and the list of known telescopes
     for `ctapipe.instrument.guess_telescope`.
+
+    Parameters
+    ----------
+    input_url
+        Path to a sim_telarray event file. If omitted, use the configured input.
+    config
+        Configuration to use when no parent is provided.
+    parent
+        Parent from which to inherit configuration and logging.
+        Mutually exclusive with ``config``.
+    **kwargs
+        Trait values that override the configuration. For example, choose the gain
+        selector via ``gain_selector_type``.
     """
 
     skip_calibration_events = Bool(True, help="Skip calibration events").tag(
@@ -638,23 +685,28 @@ class SimTelEventSource(EventSource):
         ),
     ).tag(config=True)
 
-    def __init__(self, input_url=Undefined, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        input_url: str | pathlib.Path = Undefined,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         EventSource for simtelarray files using the pyeventio library.
 
         Parameters
         ----------
-        config : traitlets.loader.Config
-            Configuration specified by config file or cmdline arguments.
-            Used to set traitlet values.
-            Set to None if no configuration to pass.
-        tool : ctapipe.core.Tool
-            Tool executable that is calling this component.
-            Passes the correct logger to the component.
-            Set to None if no Tool to pass.
-        gain_selector : ctapipe.calib.camera.gainselection.GainSelector
-            The GainSelector to use. If None, then ThresholdGainSelector will be used.
-        kwargs
+        input_url
+            Path to the sim_telarray file. If omitted, use the configured input.
+        config
+            Configuration to use when no parent is provided.
+        parent
+            Parent supplying configuration and logging. Mutually exclusive with
+            ``config``.
+        **kwargs
+            Trait values that override the configuration. Set ``gain_selector_type``
+            to choose the gain selector. The default is ``ThresholdGainSelector``.
         """
         super().__init__(input_url=input_url, config=config, parent=parent, **kwargs)
         if SimTelFile is None:
@@ -711,28 +763,34 @@ class SimTelEventSource(EventSource):
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
-    def close(self):
+    @override
+    def close(self) -> None:
         self.file_.close()
 
     @property
-    def is_simulation(self):
+    @override
+    def is_simulation(self) -> bool:
         return True
 
     @property
-    def datalevels(self):
+    @override
+    def datalevels(self) -> tuple[DataLevel, ...]:
         return (DataLevel.R0, DataLevel.R1)
 
     @property
+    @override
     def simulation_config(self) -> dict[int, SimulationConfigContainer]:
         return self._simulation_config
 
     @property
+    @override
     def telescope_simulation_config(
         self,
     ) -> dict[int, dict[int, TelescopeSimulationConfigurationContainer]]:
         return self._telescope_simulation_config
 
     @property
+    @override
     def atmosphere_density_profile(self) -> AtmosphereDensityProfile:
         return self._atmosphere_density_profile
 
@@ -751,7 +809,8 @@ class SimTelEventSource(EventSource):
         return self._scheduling_blocks
 
     @property
-    def is_stream(self):
+    @override
+    def is_stream(self) -> bool:
         # eventio 1.x
         fh = getattr(self.file_, "_filehandle", None)
         # eventio 2.x
@@ -759,16 +818,20 @@ class SimTelEventSource(EventSource):
             fh = self.file_._file._filehandle
         return not isinstance(fh, BufferedReader | GzipFile)
 
-    def prepare_subarray_info(self, telescope_descriptions, header):
+    def prepare_subarray_info(
+        self, telescope_descriptions: dict, header: dict
+    ) -> SubarrayDescription:
         """
-        Constructs a SubarrayDescription object from the
-        ``telescope_descriptions`` given by ``SimTelFile``
+        Build the subarray description from SimTel telescope metadata.
+
+        The metadata comes from the ``telescope_descriptions`` provided by
+        ``SimTelFile``.
 
         Parameters
         ----------
-        telescope_descriptions: dict
+        telescope_descriptions
             telescope descriptions as given by ``SimTelFile.telescope_descriptions``
-        header: dict
+        header
             header as returned by ``SimTelFile.header``
 
         Returns
@@ -776,7 +839,6 @@ class SimTelEventSource(EventSource):
         SubarrayDescription :
             instrumental information
         """
-
         tel_descriptions = {}  # tel_id : TelescopeDescription
         tel_positions = {}  # tel_id : TelescopeDescription
 
@@ -867,12 +929,13 @@ class SimTelEventSource(EventSource):
 
     def _make_dummy_location(self):
         """
+        Create a fallback observatory location for a simulated run.
+
         Returns
         -------
-        EarthLocation:
-            Dummy earth location that is at the correct height (as given in the
-            SimulationConfigContainer), but with the lat/lon set to (0,0), i.e.
-            on "Null Island"
+        astropy.coordinates.EarthLocation
+            Location at longitude and latitude zero with the site altitude from
+            the current observation's simulation configuration.
         """
         return EarthLocation(
             lon=0 * u.deg,
@@ -881,7 +944,8 @@ class SimTelEventSource(EventSource):
         )
 
     @staticmethod
-    def is_compatible(file_path):
+    @override
+    def is_compatible(file_path: str | pathlib.Path) -> bool:
         try:
             from eventio.file_types import is_eventio
         except ModuleNotFoundError:
@@ -893,11 +957,25 @@ class SimTelEventSource(EventSource):
         return is_eventio(path)
 
     @property
-    def subarray(self):
+    @override
+    def subarray(self) -> SubarrayDescription:
         return self._subarray_info
 
     @property
     def simulated_shower_distributions(self) -> dict[int, SimulatedShowerDistribution]:
+        """
+        Return the simulated shower histogram keyed by observation ID.
+
+        SimTel stores histograms at the end of the file. Consume all events
+        before requesting them. Limiting iteration with ``max_events`` can
+        prevent the histograms from being read. If none have been read,
+        emit a warning and return an empty dictionary.
+
+        Returns
+        -------
+        dict[int, SimulatedShowerDistribution]
+            Distribution of simulated showers in true energy and core distance.
+        """
         if self.file_.histograms is None:
             warnings.warn(
                 "eventio file has no histograms (yet)."
@@ -1291,11 +1369,9 @@ class SimTelEventSource(EventSource):
 
     def _parse_simulation_header(self):
         """
-        Parse the simulation infos and return a dict with
-        observation ids mapped to SimulationConfigContainers.
-        As merged simtel files are not supported at this
-        point in time, this dictionary will always have
-        length 1.
+        Parse simulation headers into configurations keyed by observation ID.
+
+        Merged SimTel files are unsupported, so the result contains one entry.
         """
         obs_id = self.obs_id
         # With only one run, we can take the first entry:
@@ -1357,10 +1433,11 @@ class SimTelEventSource(EventSource):
         return {self.obs_id: configs}
 
     def _fill_scheduling_and_observation_blocks(self):
-        """fill scheduling and observation blocks must be run after the
-        simulation config is filled
-        """
+        """Build scheduling and observation blocks from the SimTel run header.
 
+        The observation ID can be replaced or offset by configuration. Both results are
+        keyed by observation ID.
+        """
         header = self.file_.header
         az, alt = header["direction"]
 

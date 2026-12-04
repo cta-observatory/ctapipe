@@ -1,4 +1,9 @@
+"""Exceptions for missing inputs, optional dependencies, and data compatibility."""
+
+
 class CTAPipeException(Exception):
+    """Common base class for ctapipe-specific exceptions."""
+
     pass
 
 
@@ -7,9 +12,16 @@ class TooFewEvents(CTAPipeException):
 
 
 class OptionalDependencyMissing(ModuleNotFoundError):
-    """Raised if an optional dependency required for a feature is not installed"""
+    """
+    Indicate that an optional dependency required by a feature is missing.
 
-    def __init__(self, module):
+    Parameters
+    ----------
+    module
+        Import name of the optional dependency required by the requested feature.
+    """
+
+    def __init__(self, module: str) -> None:
         self.module = module
         msg = f"'{module}' is required for this functionality of ctapipe"
         super().__init__(msg)

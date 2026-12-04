@@ -56,7 +56,7 @@ energy and FOV coordinate columns to use. The interface is as follows:
 
 from abc import abstractmethod
 from collections.abc import Callable
-from typing import override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 from astropy import units as u
@@ -65,11 +65,15 @@ from pyirf.binning import OVERFLOW_INDEX, UNDERFLOW_INDEX, calculate_bin_indices
 from pyirf.spectral import (
     calculate_event_weights,
 )
+from traitlets.config import Config
 
 from ..core import Component, traits
 from ..core.feature_generator import shallow_copy_table
 from .binning import DefaultFoVOffsetBins
 from .spectra import Spectra, spectrum_from_name
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = [
     "EventWeighter",
@@ -79,7 +83,22 @@ __all__ = [
 
 
 class EventWeighter(Component):
-    """Compute weights to go from source to target spectra."""
+    """Compute weights to go from source to target spectra.
+
+    Parameters
+    ----------
+    source_spectrum
+        Simulated differential spectrum, evaluated at energies given as quantities, for
+        calculating the spectral weights.
+    config
+        Configuration to use when no parent is provided.
+    parent
+        Parent from which to inherit configuration and logging.
+        Mutually exclusive with ``config``.
+    **kwargs
+        Trait values that override the configuration. For example, set
+        ``target_spectrum_name`` or choose the energy column.
+    """
 
     target_spectrum_name = traits.UseEnum(
         Spectra,
@@ -101,15 +120,26 @@ class EventWeighter(Component):
     def __init__(
         self,
         source_spectrum: Callable[[u.Quantity], u.Quantity],
-        config=None,
-        parent=None,
-        **kwargs,
-    ):
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
+        Set up the simulated and target spectra for event weighting.
+
         Parameters
         ----------
-        source_spectrum: Callable
-            initial spectrum of the events to be processed.
+        source_spectrum
+            Simulated spectrum evaluated at photon or particle energies supplied
+            as quantities. The target spectrum is selected by
+            ``target_spectrum_name``.
+        config
+            Configuration to use when no parent is provided.
+        parent
+            Parent from which to inherit configuration. Mutually exclusive with
+            ``config``.
+        **kwargs
+            Trait values that override the configuration.
         """
         super().__init__(config=config, parent=parent, **kwargs)
         self.source_spectrum = source_spectrum
@@ -122,8 +152,14 @@ class EventWeighter(Component):
         )
 
     def __call__(self, events_table: Table | QTable) -> QTable:
-        """Returns shallow copy of input table with a ``weight`` column added"""
+        """Returns shallow copy of input table with a ``weight`` column added
 
+        Parameters
+        ----------
+        events_table
+            Event table containing the configured energy column and any additional
+            columns needed by the weighting algorithm.
+        """
         table = shallow_copy_table(events_table, output_cls=QTable)
         self._compute_weights(table)
         return table

@@ -1,8 +1,15 @@
+"""Merge compatible ctapipe HDF5 data products into one file.
+
+`HDF5Merger` combines event tables and their associated instrument,
+observation, and simulation data. It can append to an existing output file.
+"""
+
 import enum
 import uuid
 import warnings
 from contextlib import ExitStack
 from pathlib import Path
+from typing import Any
 
 import ctao_datamodel.models.dataproducts as dp
 import tables
@@ -82,6 +89,12 @@ COMPATIBLE_DATA_MODEL_VERSIONS = [
 
 
 class NodeType(enum.Enum):
+    """Describe the layouts of HDF5 nodes handled by the merger.
+
+    The layout determines whether the merger combines a single table
+    or iterates over groups of tables organized by telescope or result.
+    """
+
     # a single table
     TABLE = enum.auto()
     # a group comprising tel_XXX tables
@@ -134,6 +147,14 @@ class CannotMerge(OSError):
 class HDF5Merger(Component):
     """
     Class to copy / append / merge ctapipe hdf5 files
+
+    Parameters
+    ----------
+    output_path
+        Destination HDF5 file. With None, use the configured output path.
+    **kwargs
+        Component configuration and trait values such as ``merge_strategy``, ``append``,
+        and ``overwrite``.
     """
 
     contact_info = Instance(
@@ -229,7 +250,7 @@ class HDF5Merger(Component):
         ),
     ).tag(config=True)
 
-    def __init__(self, output_path=None, **kwargs):
+    def __init__(self, output_path: str | Path | None = None, **kwargs: Any) -> None:
         # enable using output_path as posarg
         if output_path not in {None, traits.Undefined}:
             kwargs["output_path"] = output_path
@@ -301,9 +322,14 @@ class HDF5Merger(Component):
             self._check_obs_ids(self.h5file)
             self._n_merged += 1
 
-    def __call__(self, other: str | Path | tables.File):
+    def __call__(self, other: str | Path | tables.File) -> None:
         """
         Append file ``other`` to the output file
+
+        Parameters
+        ----------
+        other
+            ctapipe HDF5 input file to merge, as a path or open read handle.
         """
         exit_stack = ExitStack()
         if not isinstance(other, tables.File):
@@ -866,7 +892,8 @@ class HDF5Merger(Component):
     def __exit__(self, exc_type, exc_value, traceback):
         self.close()
 
-    def close(self):
+    def close(self) -> None:
+        """Close the merged HDF5 file and record its path in provenance."""
         if hasattr(self, "h5file"):
             self.h5file.close()
         Provenance().add_output_file(str(self.output_path))
@@ -906,7 +933,6 @@ class HDF5Merger(Component):
 
     def _append_table_group(self, file, input_group, filter_columns=None, once=False):
         """Add a group that has a number of child tables to outputfile"""
-
         if not isinstance(input_group, tables.Group):
             raise TypeError(f"node must be a `tables.Group`, got {input_group}")
 

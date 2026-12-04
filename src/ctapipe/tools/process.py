@@ -5,6 +5,7 @@ Generate DL1 (a or b) output files in HDF5 format from {R0,R1,DL0} inputs.
 # pylint: disable=W0201
 import logging
 import sys
+from typing import override
 
 from tqdm.auto import tqdm
 
@@ -52,9 +53,10 @@ __all__ = ["ProcessorTool"]
 
 class ProcessorTool(Tool):
     """
-    Process data from lower-data levels up to DL1 and DL2, including image
-    extraction and optionally image parameterization as well as muon analysis
-    and shower reconstruction.
+    Process lower-level data into DL1 and DL2 products.
+
+    Processing includes image extraction and can also perform image parameterization,
+    muon analysis, and shower reconstruction.
 
     Note that the muon analysis and shower reconstruction both depend on
     parametrized images and therefore compute image parameters even if
@@ -192,7 +194,8 @@ class ProcessorTool(Tool):
         + classes_with_traits(Reconstructor)
     )
 
-    def setup(self):
+    @override
+    def setup(self) -> None:
         # setup components:
         try:
             self.event_source = self.enter_context(EventSource(parent=self))
@@ -303,16 +306,16 @@ class ProcessorTool(Tool):
             self._monitoring_sources.append(mon_source)
 
     @property
-    def should_compute_dl2(self):
-        """returns true if we should compute DL2 info"""
+    def should_compute_dl2(self) -> bool:
+        """Returns true if we should compute DL2 info"""
         if self.force_recompute_dl2:
             return True
 
         return self.write.write_dl2
 
     @property
-    def should_compute_dl1(self):
-        """returns true if we should compute DL1 info"""
+    def should_compute_dl1(self) -> bool:
+        """Returns true if we should compute DL1 info"""
         if self.force_recompute_dl1:
             return True
 
@@ -326,8 +329,8 @@ class ProcessorTool(Tool):
         )
 
     @property
-    def should_calibrate(self):
-        """returns true if data should be calibrated"""
+    def should_calibrate(self) -> bool:
+        """Returns true if data should be calibrated"""
         if self.force_recompute_dl1:
             return True
 
@@ -343,15 +346,15 @@ class ProcessorTool(Tool):
         return False
 
     @property
-    def should_compute_muon_parameters(self):
-        """returns true if we should compute muon parameters info"""
+    def should_compute_muon_parameters(self) -> bool:
+        """Returns true if we should compute muon parameters info"""
         if self.write.write_muon_parameters:
             return True
 
         return False
 
     def _write_processing_statistics(self):
-        """write out the event selection stats, etc."""
+        """Write out the event selection stats, etc."""
         # NOTE: don't remove this, not part of DataWriter
 
         if self.should_compute_dl1:
@@ -376,7 +379,7 @@ class ProcessorTool(Tool):
                     append=True,
                 )
 
-    def start(self):
+    def start(self) -> None:
         """
         Process events
         """
@@ -425,7 +428,7 @@ class ProcessorTool(Tool):
 
             self.write(event)
 
-    def finish(self):
+    def finish(self) -> None:
         """
         Last steps after processing events.
         """
@@ -436,7 +439,7 @@ class ProcessorTool(Tool):
 
 
 def main():
-    """run the tool"""
+    """Run the tool"""
     tool = ProcessorTool()
     tool.run()
 

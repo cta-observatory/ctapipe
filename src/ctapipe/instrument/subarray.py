@@ -4,10 +4,13 @@ Description of Arrays or Subarrays of telescopes
 
 import warnings
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import ExitStack
 from copy import copy
 from itertools import groupby
+from os import PathLike
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Self
 
 import numpy as np
 import tables
@@ -16,6 +19,7 @@ from astropy.coordinates import SkyCoord
 from astropy.coordinates.earth import EarthLocation
 from astropy.table import QTable, Table, join
 from astropy.utils import lazyproperty
+from numpy.typing import ArrayLike, NDArray
 
 from .. import __version__ as CTAPIPE_VERSION
 from ..compat import COPY_IF_NEEDED
@@ -29,6 +33,11 @@ from ..utils.datasets import get_structured_dataset, get_table_dataset
 from .camera import CameraDescription, CameraGeometry, CameraReadout
 from .optics import FocalLengthKind, OpticsDescription
 from .telescope import TelescopeDescription
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+
+    from ctapipe.visualization.mpl_array import ArrayDisplay
 
 __all__ = ["SubarrayDescription"]
 
@@ -54,8 +63,23 @@ def _range_extraction(sequence):
 
 class SubarrayDescription:
     """
-    Collects the `~ctapipe.instrument.TelescopeDescription` of all telescopes
-    along with their positions on the ground.
+    Describe an array of telescopes and their ground positions.
+
+    The individual telescopes are represented by
+    `~ctapipe.instrument.TelescopeDescription` objects.
+
+    Parameters
+    ----------
+    name
+        Name of the subarray.
+    tel_positions
+        Ground offsets ``(x, y, z)`` with length units, keyed by telescope ID. Use the
+        same IDs as in ``tel_descriptions``.
+    tel_descriptions
+        Camera and optics descriptions keyed by telescope ID.
+    reference_location
+        Earth location of the ground frame origin from which the telescope positions are
+        measured.
 
     Attributes
     ----------
@@ -86,24 +110,24 @@ class SubarrayDescription:
 
     def __init__(
         self,
-        name,
-        tel_positions,
-        tel_descriptions,
-        reference_location,
-    ):
+        name: str,
+        tel_positions: Mapping[int, ArrayLike],
+        tel_descriptions: Mapping[int, TelescopeDescription],
+        reference_location: EarthLocation,
+    ) -> None:
         """
         Initialize a new SubarrayDescription
 
         Parameters
         ----------
-        name : str
+        name
             name of this subarray
-        tel_positions : dict[int, np.ndarray]
+        tel_positions
             dict of x,y,z telescope positions on the ground by tel_id. These are
             converted internally to a coordinate in the `~ctapipe.coordinates.GroundFrame`
-        tel_descriptions : dict[TelescopeDescription]
+        tel_descriptions
             dict of TelescopeDescriptions by tel_id
-        reference_location : `astropy.coordinates.EarthLocation`
+        reference_location
             EarthLocation of the array reference position, (0, 0, 0) of the
             coordinate system used for `tel_positions`.
         """
@@ -129,16 +153,21 @@ class SubarrayDescription:
         return self.tels
 
     @property
-    def n_tels(self):
-        """number of telescopes in this subarray"""
+    def n_tels(self) -> int:
+        """Number of telescopes in this subarray"""
         return len(self.tels)
 
     def __len__(self):
         return len(self.tels)
 
-    def info(self, printer=print):
+    def info(self, printer: Callable[[str], object] = print) -> None:
         """
-        print descriptive info about subarray
+        Print descriptive info about subarray
+
+        Parameters
+        ----------
+        printer
+            Callable that receives each formatted line. Defaults to `print`.
         """
         printer(f"Subarray : {self.name}")
         printer(f"Num Tels : {self.n_tels}")
@@ -171,9 +200,8 @@ class SubarrayDescription:
             printer(line)
 
     @lazyproperty
-    def tel_coords(self):
+    def tel_coords(self) -> SkyCoord:
         """Telescope positions in `~ctapipe.coordinates.GroundFrame`"""
-
         pos_x = [p[0].to_value(u.m) for p in self.positions.values()]
         pos_y = [p[1].to_value(u.m) for p in self.positions.values()]
         pos_z = [p[2].to_value(u.m) for p in self.positions.values()]
@@ -183,7 +211,7 @@ class SubarrayDescription:
         return SkyCoord(x=pos_x, y=pos_y, z=pos_z, unit=u.m, frame=frame)
 
     @lazyproperty
-    def tel_earth_locations(self):
+    def tel_earth_locations(self) -> dict[int, EarthLocation]:
         """
         Telescope positions as `~astropy.coordinates.EarthLocation` objects.
 
@@ -199,17 +227,17 @@ class SubarrayDescription:
         }
 
     @lazyproperty
-    def tel_ids(self):
+    def tel_ids(self) -> NDArray[np.integer]:
         """Array of telescope ids in order of telescope indices"""
         return np.array(list(self.tel.keys()))
 
     @lazyproperty
-    def tel_indices(self):
-        """dictionary mapping telescope ids to telescope index"""
+    def tel_indices(self) -> dict[int, int]:
+        """Dictionary mapping telescope ids to telescope index"""
         return {tel_id: ii for ii, tel_id in enumerate(self.tels.keys())}
 
     @lazyproperty
-    def tel_index_array(self):
+    def tel_index_array(self) -> NDArray[np.integer]:
         """
         Array of telescope indices that can be indexed by telescope id
 
@@ -226,12 +254,12 @@ class SubarrayDescription:
             idx[key] = val
         return idx
 
-    def tel_ids_to_indices(self, tel_ids):
-        """maps a telescope id (or array of them) to flat indices
+    def tel_ids_to_indices(self, tel_ids: int | list[int]) -> np.ndarray:
+        """Maps a telescope id (or array of them) to flat indices
 
         Parameters
         ----------
-        tel_ids : int or List[int]
+        tel_ids
             array of tel IDs
 
         Returns
@@ -242,14 +270,15 @@ class SubarrayDescription:
         tel_ids = np.array(tel_ids, dtype=int, copy=COPY_IF_NEEDED).ravel()
         return self.tel_index_array[tel_ids]
 
-    def tel_ids_to_mask(self, tel_ids):
-        """Convert a list of telescope ids to a boolean mask
-        of length ``n_tels`` where the **index** of the telescope
-        is set to ``True`` for each tel_id in tel_ids
+    def tel_ids_to_mask(self, tel_ids: int | list[int]) -> NDArray[np.bool_]:
+        """Convert telescope IDs to a mask indexed by telescope order.
+
+        The boolean mask has length ``n_tels``. Each requested ID sets the entry at that
+        telescope's index to ``True``.
 
         Parameters
         ----------
-        tel_ids : int or List[int]
+        tel_ids
             array of tel IDs
 
         Returns
@@ -263,15 +292,16 @@ class SubarrayDescription:
         mask[indices] = True
         return mask
 
-    def tel_mask_to_tel_ids(self, tel_mask):
+    def tel_mask_to_tel_ids(self, tel_mask: ArrayLike) -> np.ndarray:
         """
         Convert a boolean mask of selected telescopes to a list of tel_ids.
 
         Parameters
         ----------
-        tel_mask: array-like
+        tel_mask
             Boolean array of length ``n_tels`` with indices of the
             telescopes in ``tel_ids`` set to True.
+
         Returns
         -------
         np.array:
@@ -280,22 +310,25 @@ class SubarrayDescription:
         return self.tel_ids[tel_mask]
 
     @property
-    def footprint(self):
-        """area of smallest circle containing array on ground"""
+    def footprint(self) -> u.Quantity:
+        """Area of smallest circle containing array on ground"""
         pos_x = self.tel_coords.x
         pos_y = self.tel_coords.y
         return (np.hypot(pos_x, pos_y).max() ** 2 * np.pi).to("km^2")
 
-    def to_table(self, kind="subarray", meta_convention="hdf"):
+    def to_table(self, kind: str = "subarray", meta_convention: str = "hdf") -> Table:
         """
-        export SubarrayDescription information as an `astropy.table.Table`
+        Export SubarrayDescription information as an `astropy.table.Table`
 
         Parameters
         ----------
-        kind: str
-            which table to generate (subarray or optics)
+        kind
+            Table to generate. Use ``"subarray"`` for the telescope layout,
+            ``"optics"`` for the optics table, or ``"joined"`` to combine them.
+        meta_convention
+            Keyword convention for the reference location in the layout table.
+            Use ``"hdf"`` for ``reference_itrs_*`` or ``"fits"`` for ``OBSGEO-*``.
         """
-
         if meta_convention not in {"hdf", "fits"}:
             raise ValueError(
                 f"meta_convention must be 'hdf' or 'fits', not {meta_convention}"
@@ -401,21 +434,23 @@ class SubarrayDescription:
         tab.meta.update(meta)
         return tab
 
-    def select_subarray(self, tel_ids, name=None) -> "SubarrayDescription":
+    def select_subarray(
+        self, tel_ids: list[int], name: str | None = None
+    ) -> "SubarrayDescription":
         """
-        return a new SubarrayDescription that is a sub-array of this one
+        Return a new SubarrayDescription that is a sub-array of this one
 
         Parameters
         ----------
-        tel_ids: list(int)
+        tel_ids
             list of telescope IDs to include in the new subarray
-        name: str
+        name
             name of new sub-selection
+
         Returns
         -------
         SubarrayDescription
         """
-
         unknown_tel_ids = set(tel_ids).difference(self.tel.keys())
         if len(unknown_tel_ids) > 0:
             known = _range_extraction(self.tel.keys())
@@ -435,13 +470,13 @@ class SubarrayDescription:
         )
         return newsub
 
-    def peek(self, ax=None):
+    def peek(self, ax: "Axes | None" = None) -> "ArrayDisplay":
         """
         Draw a quick matplotlib plot of the array
 
         Parameters
         ----------
-        ax : matplotlib.axes.Axes or None
+        ax
             If given, the subarray will be plotted into this ax.
         """
         from matplotlib import pyplot as plt
@@ -502,13 +537,13 @@ class SubarrayDescription:
         unique_optics = {tel.optics for tel in self.tel.values()}
         return tuple(sorted(unique_optics, key=lambda optics: optics.name))
 
-    def get_tel_ids_for_type(self, tel_type) -> tuple[int]:
+    def get_tel_ids_for_type(self, tel_type: str | TelescopeDescription) -> tuple[int]:
         """
-        return tuple of tel_ids that have the given tel_type
+        Return tuple of tel_ids that have the given tel_type
 
         Parameters
         ----------
-        tel_type: str or TelescopeDescription
+        tel_type
            telescope type string (e.g. 'MST_MST_NectarCam')
         """
         if isinstance(tel_type, TelescopeDescription):
@@ -525,26 +560,30 @@ class SubarrayDescription:
                 tel_id for tel_id, descr in self.tels.items() if str(descr) == tel_type
             )
 
-    def get_tel_indices_for_type(self, tel_type):
+    def get_tel_indices_for_type(
+        self, tel_type: str | TelescopeDescription
+    ) -> NDArray[np.integer]:
         """
-        return tuple of telescope indices that have the given tel_type
+        Return tuple of telescope indices that have the given tel_type
 
         Parameters
         ----------
-        tel_type: str or TelescopeDescription
+        tel_type
            telescope type string (e.g. 'MST_MST_NectarCam')
         """
         return self.tel_ids_to_indices(self.get_tel_ids_for_type(tel_type))
 
-    def multiplicity(self, tel_mask, tel_type=None):
+    def multiplicity(
+        self, tel_mask: np.ndarray, tel_type: str | TelescopeDescription | None = None
+    ) -> int | np.ndarray:
         """
         Compute multiplicity from a telescope mask
 
         Parameters
         ----------
-        tel_mask : np.ndarray
+        tel_mask
             Boolean array with last dimension of size n_telescopes
-        tel_type : None, str or TelescopeDescription
+        tel_type
             If not given, compute multiplicity from all telescopes.
             If given, the multiplicity of the given telescope type will
             be computed.
@@ -554,7 +593,6 @@ class SubarrayDescription:
         multiplicity : int or np.ndarray
             Number of true values for given telescope mask and telescope type
         """
-
         if tel_type is None:
             return np.count_nonzero(tel_mask, axis=-1)
 
@@ -566,12 +604,11 @@ class SubarrayDescription:
         self, telescopes: Iterable[int | str | TelescopeDescription]
     ) -> tuple[int]:
         """
-        Convert a list of telescope ids and telescope descriptions to
-        a list of unique telescope ids.
+        Resolve telescope IDs and descriptions to unique IDs.
 
         Parameters
         ----------
-        telescopes: List[Union[int, str, TelescopeDescription]]
+        telescopes
             List of Telescope IDs and descriptions.
             Supported inputs for telescope descriptions are instances of
             `~ctapipe.instrument.TelescopeDescription` as well as their
@@ -626,19 +663,24 @@ class SubarrayDescription:
 
         return True
 
-    def to_hdf(self, h5file, overwrite=False, mode="a"):
-        """write the SubarrayDescription
+    def to_hdf(
+        self,
+        h5file: str | PathLike[str] | bytes | tables.File,
+        overwrite: bool = False,
+        mode: str = "a",
+    ) -> None:
+        """Write the SubarrayDescription
 
         Parameters
         ----------
-        h5file : str, bytes, path or tables.File
+        h5file
             Path or already opened tables.File with write permission
-        overwrite : False
+        overwrite
             If the output path already contains a subarray, by default
             an error will be raised. Set ``overwrite=True`` to overwrite an
             existing subarray. This does not affect other content of the file.
             Use ``mode="w"`` to completely overwrite the output path.
-        mode : str
+        mode
             If h5file is not an already opened file, the output file will
             be opened with the given mode. Must be a mode that enables writing.
         """
@@ -684,7 +726,26 @@ class SubarrayDescription:
                 )
 
     @classmethod
-    def from_hdf(cls, path, focal_length_choice=FocalLengthKind.EFFECTIVE):
+    def from_hdf(
+        cls,
+        path: str | Path | tables.File,
+        focal_length_choice: FocalLengthKind = FocalLengthKind.EFFECTIVE,
+    ) -> Self:
+        """
+        Read a subarray description from instrument tables in an HDF5 file.
+
+        Parameters
+        ----------
+        path
+            Path to an HDF5 file or an already open PyTables file.
+        focal_length_choice
+            Choose the effective or equivalent focal length for the camera frames.
+
+        Returns
+        -------
+        SubarrayDescription
+            Subarray with its telescope positions, optics, and cameras.
+        """
         # here to prevent circular import
         from ..io import read_table
 
@@ -802,7 +863,7 @@ class SubarrayDescription:
         )
 
     @staticmethod
-    def read(path, **kwargs):
+    def read(path: str | Path, **kwargs: Any) -> "SubarrayDescription":
         """Read subarray from path
 
         This uses the `~ctapipe.io.EventSource` mechanism, so it should be
@@ -810,6 +871,13 @@ class SubarrayDescription:
         installed io plugin.
 
         kwargs are passed to the event source
+
+        Parameters
+        ----------
+        path
+            Location of an event file that includes an instrument description.
+        **kwargs
+            Options passed to the event source selected for the file.
         """
         # here to prevent circular import
         from ..io import EventSource
@@ -823,6 +891,11 @@ class SubarrayDescription:
 
         Currently only checks if the tel_ids are the same in all subarrays.
         More checks can be added if needed.
+
+        Parameters
+        ----------
+        subarray_list
+            Subarrays whose sets of telescope IDs are compared.
         """
         return all(
             set(subarray.tel_ids) == set(subarray_list[0].tel_ids)
@@ -947,8 +1020,10 @@ class SubarrayDescription:
 
     @classmethod
     def from_service_data(
-        cls, subarray_id, focal_length_choice=FocalLengthKind.EFFECTIVE
-    ):
+        cls,
+        subarray_id: int,
+        focal_length_choice: FocalLengthKind = FocalLengthKind.EFFECTIVE,
+    ) -> Self:
         """
         Create a SubarrayDescription from CTAO service data files.
 
@@ -995,9 +1070,9 @@ class SubarrayDescription:
 
         Parameters
         ----------
-        subarray_id : int
+        subarray_id
             The subarray ID to load
-        focal_length_choice : FocalLengthKind
+        focal_length_choice
             Whether to use the effective or equivalent focal length for the definition
             of the camera coordinate frame.
 

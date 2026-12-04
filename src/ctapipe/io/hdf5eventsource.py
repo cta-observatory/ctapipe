@@ -1,12 +1,23 @@
+"""Read ctapipe HDF5 event data and its observation metadata.
+
+`HDF5EventSource` assembles event containers from stored waveform, image,
+parameter, and reconstruction tables where available. The module can also
+identify which data levels a file contains and load its atmospheric profile.
+"""
+
 import logging
 import warnings
 from contextlib import ExitStack
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 import tables
 from astropy.table import QTable
 from astropy.utils.decorators import lazyproperty
+from traitlets.config import Config
+
+from ctapipe.core.component import Component
 
 from ..atmosphere import AtmosphereDensityProfile
 from ..containers import (
@@ -95,6 +106,9 @@ from .metadata import (
     read_ctao_metadata,
 )
 
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
+
 __all__ = ["HDF5EventSource"]
 
 
@@ -128,8 +142,14 @@ COMPATIBLE_DATA_MODEL_VERSIONS = [
 ]
 
 
-def get_hdf5_datalevels(h5file: tables.File | str | Path):
-    """Get the data levels present in the hdf5 file"""
+def get_hdf5_datalevels(h5file: tables.File | str | Path) -> tuple[DataLevel, ...]:
+    """Get the data levels present in the hdf5 file
+
+    Parameters
+    ----------
+    h5file
+        ctapipe HDF5 event file, as a path or open PyTables handle.
+    """
     datalevels = []
 
     with ExitStack() as stack:
@@ -157,23 +177,21 @@ def get_hdf5_datalevels(h5file: tables.File | str | Path):
 def read_atmosphere_density_profile(
     h5file: tables.File, path=ATMOSPHERE_DENSITY_PROFILE_TABLE
 ):
-    """return a subclass of AtmosphereDensityProfile by
-    reading a table in a h5 file
+    """Read an atmospheric density profile from an HDF5 table.
 
     Parameters
     ----------
-    h5file: tables.File
+    h5file : tables.File
         file handle of HDF5 file
-    path: str
+    path : str
         path in the file where the serialized model is stored as an
         astropy.table.Table
 
     Returns
     -------
-    AtmosphereDensityProfile:
-        subclass depending on type of table
+    AtmosphereDensityProfile or None
+        Deserialized profile, or None if the table is missing.
     """
-
     if path not in h5file:
         return None
 
@@ -184,6 +202,7 @@ def read_atmosphere_density_profile(
 class HDF5EventSource(EventSource):
     """
     Event source for files in the ctapipe DL1 format.
+
     For general information about the concept of event sources,
     take a look at the parent class ctapipe.io.EventSource.
 
@@ -193,6 +212,19 @@ class HDF5EventSource(EventSource):
     Looping over the EventSource yields events from the _generate_events
     method. An event equals an SubarrayEventContainer instance.
     See ctapipe.containers.SubarrayEventContainer for details.
+
+    Parameters
+    ----------
+    input_url
+        Path to the HDF5 event file. With None, use the configured input path.
+    config
+        Configuration to use when no parent is provided.
+    parent
+        Parent from which to inherit configuration and logging.
+        Mutually exclusive with ``config``.
+    **kwargs
+        Trait values that override the configuration. For example, restrict the
+        telescope IDs with ``allowed_tels``.
 
     Attributes
     ----------
@@ -237,21 +269,28 @@ class HDF5EventSource(EventSource):
         ),
     ).tag(config=True)
 
-    def __init__(self, input_url=None, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        input_url: str | Path | None = None,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         EventSource for dl1 files in the standard DL1 data format
 
-        Parameters:
-        -----------
-        input_url : str
+        Parameters
+        ----------
+        input_url
             Path of the file to load
-        config : traitlets.loader.Config
+        config
             Configuration specified by config file or cmdline arguments.
             Used to set traitlet values.
             Set to None if no configuration to pass.
-        parent:
+        parent
             Parent from which the config is used. Mutually exclusive with config
-        kwargs
+        **kwargs
+            Trait values that override the configuration.
         """
         super().__init__(input_url=input_url, config=config, parent=parent, **kwargs)
 
@@ -327,17 +366,20 @@ class HDF5EventSource(EventSource):
         return {dist.obs_id: dist for dist in reader}
 
     @property
-    def simulated_shower_distributions(self):
+    @override
+    def simulated_shower_distributions(self) -> dict[int, SimulatedShowerDistribution]:
         return self._simulated_shower_distributions
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
-    def close(self):
+    @override
+    def close(self) -> None:
         self.file_.close()
 
     @staticmethod
-    def is_compatible(file_path):
+    @override
+    def is_compatible(file_path: str | Path) -> bool:
         path = Path(file_path).expanduser()
         if not path.is_file():
             return False
@@ -413,14 +455,14 @@ class HDF5EventSource(EventSource):
         return True
 
     @property
-    def is_simulation(self):
+    def is_simulation(self) -> bool:
         """
         True for files with a simulation group at the root of the file.
         """
         return SIMULATION_GROUP in self.file_.root
 
     @property
-    def has_simulated_dl1(self):
+    def has_simulated_dl1(self) -> bool:
         """
         True for files with telescope-wise event information in the simulation group
         """
@@ -430,41 +472,46 @@ class HDF5EventSource(EventSource):
         return False
 
     @lazyproperty
-    def has_muon_parameters(self):
+    def has_muon_parameters(self) -> bool:
         """
         True for files that contain muon parameters
         """
         return DL1_TEL_MUON_GROUP in self.file_.root
 
     @property
-    def subarray(self):
+    @override
+    def subarray(self) -> SubarrayDescription:
         return self._subarray
 
     @lazyproperty
-    def datalevels(self):
+    @override
+    def datalevels(self) -> tuple[DataLevel, ...]:
         return get_hdf5_datalevels(self.file_)
 
     @lazyproperty
+    @override
     def atmosphere_density_profile(self) -> AtmosphereDensityProfile:
         return read_atmosphere_density_profile(self.file_)
 
     @property
-    def obs_ids(self):
+    @override
+    def obs_ids(self) -> list[int]:
         return self._obs_ids
 
     @property
+    @override
     def scheduling_blocks(self) -> dict[int, SchedulingBlockContainer]:
         return self._scheduling_block
 
     @property
+    @override
     def observation_blocks(self) -> dict[int, ObservationBlockContainer]:
         return self._observation_block
 
     @property
     def simulation_config(self) -> dict[int, SimulationConfigContainer]:
         """
-        Returns the simulation config(s) as
-        a dict mapping obs_id to the respective config.
+        Return the simulation configuration for each observation ID.
         """
         return self._simulation_configs
 
@@ -509,9 +556,10 @@ class HDF5EventSource(EventSource):
 
     def _parse_simulation_configs(self):
         """
-        Construct a dict of SimulationConfigContainers from the
-        self.file_.root.configuration.simulation.run.
-        These are used to match the correct header to each event
+        Read the simulation configurations from the file.
+
+        Read the run configuration from ``self.file_.root.configuration.simulation.run``
+        so that each event can be matched to its header.
         """
 
         # Just returning next(reader) would work as long as there are no merged files
@@ -534,8 +582,7 @@ class HDF5EventSource(EventSource):
             return {}
 
     def _parse_sb_and_ob_configs(self):
-        """read Observation and Scheduling block configurations"""
-
+        """Read Observation and Scheduling block configurations"""
         sb_reader = HDF5TableReader(self.file_).read(
             SCHEDULING_BLOCK_TABLE,
             containers=SchedulingBlockContainer,

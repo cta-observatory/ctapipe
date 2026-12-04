@@ -78,7 +78,7 @@ class TrainEnergyRegressor(Tool):
         BagItWriter,
     ]
 
-    def setup(self):
+    def setup(self) -> None:
         """
         Initialize components from config.
         """
@@ -105,11 +105,10 @@ class TrainEnergyRegressor(Tool):
         self.rng = np.random.default_rng(self.random_seed)
         self._reconstructor_written = False
 
-    def start(self):
+    def start(self) -> None:
         """
         Train models per telescope type.
         """
-
         types = sorted({str(tel) for tel in self.loader.subarray.telescope_types})
         self.log.info("Inputfile: %s", self.loader.input_url)
         self.log.info("Training models for %d types", len(types))
@@ -144,7 +143,7 @@ class TrainEnergyRegressor(Tool):
             self.writer.write_joblib(tel_type, self.regressor._models.pop(tel_type))
             self.log.info("done")
 
-    def finish(self):
+    def finish(self) -> None:
         """
         Write-out trained models and cross-validation results.
         """

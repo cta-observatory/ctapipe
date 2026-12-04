@@ -246,7 +246,7 @@ class IrfTool(Tool):
             )
             self.exit(1)
 
-    def setup(self):
+    def setup(self) -> None:
         """
         Initialize components from config and load g/h (and theta) cuts.
         """
@@ -340,7 +340,7 @@ class IrfTool(Tool):
 
         Parameters
         ----------
-        reduced_events: dict
+        reduced_events
             dict containing the signal (``"gammas"``) and optionally background
             tables (``"protons"``, ``"electrons"``)
 
@@ -508,7 +508,7 @@ class IrfTool(Tool):
             )
         return hdus
 
-    def start(self):
+    def start(self) -> None:
         """
         Load events and calculate the irf (and the benchmarks).
         """
@@ -664,7 +664,7 @@ class IrfTool(Tool):
             b_hdus = self._make_benchmark_hdus(b_hdus)
             self.b_hdus = b_hdus
 
-    def finish(self):
+    def finish(self) -> None:
         """
         Write the irf (and the benchmarks) to the (respective) output file(s).
         """

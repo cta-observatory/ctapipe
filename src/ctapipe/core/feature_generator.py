@@ -4,12 +4,17 @@ Generate Features.
 
 from collections import ChainMap
 from copy import deepcopy
+from typing import TYPE_CHECKING, Any
 
 from astropy.table import QTable, Table
+from traitlets.config import Config
 
 from .component import Component
 from .expression_engine import ExpressionEngine
 from .traits import List, Tuple, Unicode
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = [
     "FeatureGenerator",
@@ -31,7 +36,9 @@ def shallow_copy_table(
 
     Parameters
     ----------
-    output_cls: type[Table] | type[QTable] | None
+    table : astropy.table.Table or astropy.table.QTable
+        Source table whose column data are shared and whose metadata are copied.
+    output_cls : type[Table] | type[QTable] | None
         type of the output table. If None, use the input table type
     """
     output_cls = output_cls or table.__class__
@@ -52,6 +59,17 @@ class FeatureGenerator(Component):
     Raises Exceptions in two cases:
     1. If a feature already exists in the table
     2. If a feature cannot be built with the given expression
+
+    Parameters
+    ----------
+    config
+        Configuration to use when no parent is provided.
+    parent
+        Parent from which to inherit configuration and logging.
+        Mutually exclusive with ``config``.
+    **kwargs
+        Trait values that override the configuration. Set ``features`` to pairs of
+        output column names and expressions.
     """
 
     features = List(
@@ -64,12 +82,17 @@ class FeatureGenerator(Component):
         ),
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
         self.engine = ExpressionEngine(expressions=self.features)
         self._feature_names = [name for name, _ in self.features]
 
-    def __call__(self, table: Table | QTable, **kwargs) -> Table:
+    def __call__(self, table: Table | QTable, **kwargs: Any) -> Table:
         """
         Apply feature generation to the input table.
 
@@ -79,10 +102,10 @@ class FeatureGenerator(Component):
 
         Parameters
         ----------
-        table: QTable | Table
+        table
             Input table. Internally a Table will be converted to a QTable so that
             unit propagation works, so expressions should only rely on properties of QTables.
-        **kwargs:
+        **kwargs
             Other objects that should be available in expressions. For example,
             if a you pass ``subarray=subarray``, expressions can use that
             object. This can also be special functions like ``f=my_function``,

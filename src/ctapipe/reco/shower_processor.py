@@ -2,10 +2,19 @@
 High level processing of showers.
 """
 
+from typing import TYPE_CHECKING, Any
+
+from traitlets.config import Config
+
+from ctapipe.atmosphere import AtmosphereDensityProfile
+
 from ..containers import SubarrayEventContainer
 from ..core import Component, traits
 from ..instrument import SubarrayDescription
 from .reconstructor import Reconstructor
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 
 class ShowerProcessor(Component):
@@ -27,6 +36,22 @@ class ShowerProcessor(Component):
     reconstructors, be it directly as model input or as input to the feature generation.
     This may include previously made dl2 predictions,
     in which case the order of ``reconstructor_types`` is important.
+
+    Parameters
+    ----------
+    subarray
+        Subarray shared by the selected reconstruction components.
+    atmosphere_profile
+        Atmospheric density profile to pass to the reconstructors. Required when any
+        selected reconstructor needs it.
+    config
+        Configuration to use when no parent is provided.
+    parent
+        Parent from which to inherit configuration and logging.
+        Mutually exclusive with ``config``.
+    **kwargs
+        Trait values that override the configuration. Set ``reconstructor_types`` to
+        choose the algorithms to apply.
     """
 
     reconstructor_types = traits.ComponentNameList(
@@ -43,27 +68,35 @@ class ShowerProcessor(Component):
     def __init__(
         self,
         subarray: SubarrayDescription,
-        atmosphere_profile=None,
-        config=None,
-        parent=None,
-        **kwargs,
-    ):
+        atmosphere_profile: AtmosphereDensityProfile | None = None,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
+        Create the configured shower reconstructors for the subarray.
+
         Parameters
         ----------
-        subarray : SubarrayDescription
-            Description of the subarray. Provides information about the
-            camera which are useful in calibration. Also required for
-            configuring the TelescopeParameter traitlets.
-        config : traitlets.loader.Config
-            Configuration specified by config file or cmdline arguments.
-            Used to set traitlet values.
-            This is mutually exclusive with passing a ``parent``.
-        parent : ctapipe.core.Component or ctapipe.core.Tool
-            Parent of this component in the configuration hierarchy,
-            this is mutually exclusive with passing ``config``
-        """
+        subarray
+            Telescope and camera descriptions supplied to each reconstructor.
+        atmosphere_profile
+            Density profile to pass to the reconstructors. Required if any
+            selected reconstructor needs atmospheric information.
+        config
+            Configuration to use when no parent is provided.
+        parent
+            Parent from which to inherit configuration. Mutually exclusive with
+            ``config``.
+        **kwargs
+            Trait values that override the configuration.
 
+        Raises
+        ------
+        TypeError
+            If a selected reconstructor needs an atmosphere profile and none is
+            supplied.
+        """
         super().__init__(config=config, parent=parent, **kwargs)
         self.subarray = subarray
         self.atmosphere_profile = atmosphere_profile
@@ -85,13 +118,13 @@ class ShowerProcessor(Component):
                 "reconstructors requires an atmosphere profile."
             )
 
-    def __call__(self, event: SubarrayEventContainer):
+    def __call__(self, event: SubarrayEventContainer) -> None:
         """
         Apply all configured stereo reconstructors to the given event.
 
         Parameters
         ----------
-        event : ctapipe.containers.SubarrayEventContainer
+        event
             Top-level container for all event information.
         """
         for reconstructor in self.reconstructors:

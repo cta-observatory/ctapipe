@@ -132,7 +132,7 @@ class ApplyModels(Tool):
 
     classes = [TableLoader] + classes_with_traits(Reconstructor)
 
-    def setup(self):
+    def setup(self) -> None:
         """
         Initialize components from config
         """
@@ -181,7 +181,7 @@ class ApplyModels(Tool):
                 r.n_jobs = self.n_jobs
             self._reconstructors.append(r)
 
-    def start(self):
+    def start(self) -> None:
         """Apply models to input tables"""
         chunk_iterator = self.loader.read_telescope_events_by_id_chunked(
             self.chunk_size,

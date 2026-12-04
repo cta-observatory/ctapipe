@@ -5,14 +5,18 @@ Utilities for reading or working with Camera geometry files
 
 import logging
 import warnings
+from collections.abc import Callable
 from copy import deepcopy
 from enum import Enum, unique
+from os import PathLike
+from typing import Any, Self
 
 import numpy as np
 from astropy import units as u
 from astropy.coordinates import Angle, BaseCoordinateFrame, SkyCoord
 from astropy.table import Table
 from astropy.utils import lazyproperty
+from numpy.typing import ArrayLike, NDArray
 from scipy.sparse import csr_array, lil_array
 from scipy.spatial import KDTree
 
@@ -57,12 +61,18 @@ class PixelShape(Enum):
     HEXAGON = "hexagon"
 
     @classmethod
-    def from_string(cls, name):
+    def from_string(cls, name: str) -> Self:
         """
         Convert a string representation to the enum value
 
         This function supports abbreviations and for backwards compatibility
         "rect" as alias for "square".
+
+        Parameters
+        ----------
+        name
+            Pixel shape name, case-insensitive. Hexagonal and circular prefixes and the
+            legacy rectangular alias are accepted.
         """
         name = name.lower()
 
@@ -88,13 +98,11 @@ SIMTEL_PIXEL_SHAPES = {
 
 
 class CameraGeometry:
-    """`CameraGeometry` is a class that stores information about a
-    Cherenkov Camera that is useful for imaging algorithms and
-    displays. It contains lists of pixel positions, areas, pixel
-    shapes, as well as a neighbor (adjacency) list and matrix for each pixel.
-    In general the neighbor_matrix attribute should be used in any algorithm
-    needing pixel neighbors, since it is much faster. See for example
-    `ctapipe.image.tailcuts_clean`
+    """Store the camera geometry used by imaging algorithms.
+
+    The geometry includes pixel positions, areas, shapes, and adjacency information. Use
+    `neighbor_matrix` for efficient access to pixel neighbors, as in
+    `ctapipe.image.tailcuts_clean`.
 
     The class is intended to be generic, and work with any Cherenkov
     Camera geometry, including those that have square vs hexagonal
@@ -102,37 +110,44 @@ class CameraGeometry:
 
     Parameters
     ----------
-    name : str
+    name
          Camera name (e.g. "NectarCam", "LSTCam", ...)
-    pix_id : np.ndarray[int]
+    pix_id
         pixels id numbers
-    pix_coord : astropy.coordinates.SkyCoord
+    pix_coord
         Position of each pixel, in the frame the geometry is defined in (after
         applying cam_rotation), e.g. `~ctapipe.coordinates.CameraFrame`. Besides
         the attributes of its own frame, the SkyCoord also keeps any other frame
         attributes (e.g. ``focal_length`` for a geometry in
         `~ctapipe.coordinates.TelescopeFrame`), which are needed to transform to
         other frames.
-    pix_area : u.Quantity
+    pix_area
         surface area of each pixel
-    pix_type : PixelShape | str
-        shape of the pixels, a `PixelShape` or its name (e.g. "hexagon")
-    grid_type : None | PixelGridType
+    pix_type
+        Pixel shape enum or name, such as ``"hexagon"``, ``"square"``, or
+        ``"circle"``. The string ``"rectangular"`` is accepted as an alias for
+        square.
+    grid_type
         The grid type of the pixel grid. By default, square pixels
         are assumed to be on a regular square grid and circular and hexagonal
         pixels are assumed to be on a regular hex grid.
-    pix_rotation : u.Quantity[angle]
+    pix_rotation
         rotation of the pixels, global value for all pixels
-    cam_rotation : u.Quantity[angle]
+        Use units of angle.
+    cam_rotation
         rotation of the camera. All coordinates will be interpreted
         to be rotated by this angle with respect to the definition of the
         frame the pixel coordinates are defined in.
-    neighbors : list[list[int]]
+    neighbors
         adjacency list for each pixel
         If not given, will be build from the pixel width and distances
         between pixels.
-    apply_derotation : bool
+    apply_derotation
         If true, rotate the pixel coordinates, so that cam_rotation is 0.
+    _validate
+        Check the shapes of the pixel arrays and normalize the pixel shape,
+        grid type, and rotation angles. Internal callers can set this to
+        False when passing already validated geometry values.
     """
 
     CURRENT_TAB_VERSION = "2.1"
@@ -141,18 +156,18 @@ class CameraGeometry:
     def __init__(
         self,
         *,
-        name,
-        pix_id,
+        name: str,
+        pix_id: NDArray[np.integer],
         pix_coord: SkyCoord,
-        pix_area,
+        pix_area: u.Quantity,
         pix_type: PixelShape | str,
         grid_type: None | PixelGridType | str = None,
-        pix_rotation=0 * u.deg,
-        cam_rotation=0 * u.deg,
-        neighbors=None,
-        apply_derotation=True,
-        _validate=True,
-    ):
+        pix_rotation: u.Quantity = 0 * u.deg,
+        cam_rotation: u.Quantity = 0 * u.deg,
+        neighbors: list[list[int]] | csr_array | None = None,
+        apply_derotation: bool = True,
+        _validate: bool = True,
+    ) -> None:
         if not isinstance(pix_coord, SkyCoord):
             raise TypeError(f"pix_coord must be a SkyCoord, got {type(pix_coord)}")
 
@@ -200,7 +215,7 @@ class CameraGeometry:
         return self._pix_coord
 
     @pix_coord.setter
-    def pix_coord(self, pix_coord: SkyCoord):
+    def pix_coord(self, pix_coord: SkyCoord) -> None:
         self._pix_coord = pix_coord
         # reset the cached components and frame, which are derived from pix_coord
         for name in ("pix_x", "pix_y", "frame"):
@@ -231,10 +246,16 @@ class CameraGeometry:
         return self.pix_coord.frame.replicate_without_data()
 
     @frame.setter
-    def frame(self, frame):
-        """
-        Re-interpret the pixel coordinates in a new frame, without transforming
-        them. Frame attributes of the previous ``pix_coord`` are not kept.
+    def frame(self, frame: BaseCoordinateFrame) -> None:
+        """Assign a new frame to the existing pixel coordinates.
+
+        The coordinate values are reused without transformation. Frame attributes
+        from the previous ``pix_coord`` are discarded.
+
+        Parameters
+        ----------
+        frame
+            Frame instance, frame class, or registered frame name to assign.
         """
         self.pix_coord = SkyCoord(self.pix_x, self.pix_y, frame=frame)
         # returning the newly cached frame stops lazyproperty from caching the
@@ -312,10 +333,11 @@ class CameraGeometry:
             [u.allclose(self.pix_x, other.pix_x), u.allclose(self.pix_y, other.pix_y)]
         )
 
-    def guess_radius(self):
+    def guess_radius(self) -> u.Quantity:
         """
-        Guess the camera radius as mean distance of the border pixels from
-        the center pixel
+        Estimate the camera radius from its border pixels.
+
+        Return the mean distance from the mean pixel position to the border pixels.
         """
         border = self.get_border_pixel_mask()
         cx = self.pix_x.mean()
@@ -325,9 +347,12 @@ class CameraGeometry:
             (self.pix_x[border] - cx) ** 2 + (self.pix_y[border] - cy) ** 2
         ).mean()
 
-    def transform_to(self, frame: BaseCoordinateFrame):
-        """Transform the pixel coordinates stored in this geometry and the pixel
-        and camera rotations to another camera coordinate frame.
+    def transform_to(self, frame: BaseCoordinateFrame) -> "CameraGeometry":
+        """Transform the geometry to another camera frame.
+
+        The method returns a new geometry with transformed positions and rotations. If
+        no source frame is set, it initializes the source geometry with
+        `~ctapipe.coordinates.CameraFrame`.
 
         Note that ``geom.frame`` must contain all the necessary attributes needed
         to transform into the requested frame, i.e. if going from
@@ -336,7 +361,7 @@ class CameraGeometry:
 
         Parameters
         ----------
-        frame: ctapipe.coordinates.CameraFrame
+        frame
             The coordinate frame to transform to.
 
         Returns
@@ -462,14 +487,15 @@ class CameraGeometry:
         return geom
 
     @lazyproperty
-    def pixel_width(self):
+    def pixel_width(self) -> u.Quantity:
         """
+        Return the pixel width for the camera's pixel shape.
+
         in-circle diameter for hexagons, edge width for square pixels,
         diameter for circles.
 
         This is calculated from the pixel area.
         """
-
         if self.pix_type == PixelShape.HEXAGON:
             width = 2 * np.sqrt(self.pix_area / (2 * np.sqrt(3)))
         elif self.pix_type == PixelShape.SQUARE:
@@ -484,11 +510,18 @@ class CameraGeometry:
         return width
 
     @staticmethod
-    def guess_pixel_width(pix_x, pix_y):
+    def guess_pixel_width(pix_x: u.Quantity, pix_y: u.Quantity) -> u.Quantity:
         """
         Calculate pixel diameter by looking at the minimum distance between pixels
 
         Note this will not work on cameras with varying pixel sizes or gaps
+
+        Parameters
+        ----------
+        pix_x
+            Pixel-center x positions. Supply at least two positions.
+        pix_y
+            Corresponding y positions, in compatible length or angle units.
 
         Returns
         -------
@@ -500,8 +533,7 @@ class CameraGeometry:
 
     @lazyproperty
     def _pixel_circumradius(self):
-        """pixel circumference radius/radii based on pixel area and layout"""
-
+        """Pixel circumference radius/radii based on pixel area and layout"""
         if self.pix_type == PixelShape.HEXAGON:
             circum_rad = self.pixel_width / np.sqrt(3)
         elif self.pix_type == PixelShape.SQUARE:
@@ -525,7 +557,6 @@ class CameraGeometry:
         kdtree
 
         """
-
         pixel_centers = np.column_stack([self.pix_x.value, self.pix_y.value])
         return KDTree(pixel_centers)
 
@@ -541,16 +572,32 @@ class CameraGeometry:
         """
         return ~np.any(~np.isclose(self.pix_area.value, self.pix_area[0].value), axis=0)
 
-    def image_index_to_cartesian_index(self, pixel_index):
+    def image_index_to_cartesian_index(
+        self, pixel_index: int | NDArray[np.integer]
+    ) -> tuple[np.integer | NDArray[np.integer], np.integer | NDArray[np.integer]]:
         """
         Convert pixel index in the 1d image representation to row and col
+
+        Parameters
+        ----------
+        pixel_index
+            Zero-based index or indices in the camera image's pixel order.
         """
         rows, cols = self._pixel_positions_2d
         return rows[pixel_index], cols[pixel_index]
 
-    def cartesian_index_to_image_index(self, row, col):
+    def cartesian_index_to_image_index(
+        self, row: int | NDArray[np.integer], col: int | NDArray[np.integer]
+    ) -> np.integer | NDArray[np.integer]:
         """
         Convert cartesian index (row, col) to pixel index in 1d representation.
+
+        Parameters
+        ----------
+        row
+            Row index or indices in the Cartesian image grid.
+        col
+            Corresponding column index or indices in the grid.
         """
         return self._pixel_indices_cartesian[row, col]
 
@@ -566,6 +613,7 @@ class CameraGeometry:
     def _pixel_positions_2d(self):
         """
         Pixel positions on the orthogonal grid of the 2d image.
+
         In order for hexagonal pixels to behave as if they were
         square, the grid has to be distorted.
         Namely, slanting and stretching of the 1d pixel positions
@@ -615,15 +663,16 @@ class CameraGeometry:
 
         return pixel_row, pixel_column
 
-    def image_to_cartesian_representation(self, image):
+    def image_to_cartesian_representation(self, image: np.ndarray) -> np.ndarray:
         """
         Create a 2D-image from a given flat image or multiple flat images.
+
         In the case of hexagonal pixels, the resulting
         image is skewed to match a rectangular grid.
 
         Parameters
         ----------
-        image: np.ndarray
+        image
             One or multiple images of shape
             (n_images, n_pixels) or (n_pixels) for a single image.
 
@@ -641,13 +690,13 @@ class CameraGeometry:
 
         return np.squeeze(image_2d)  # removes the extra dimension for single images
 
-    def image_from_cartesian_representation(self, image_2d):
+    def image_from_cartesian_representation(self, image_2d: np.ndarray) -> np.ndarray:
         """
         Create a 1D-array from a given 2D image.
 
         Parameters
         ----------
-        image_2d: np.ndarray
+        image_2d
             2D image created by the `image_to_cartesian_representation` function
             of the same geometry.
             shape is expected to be:
@@ -671,7 +720,7 @@ class CameraGeometry:
         return np.squeeze(image_1d)
 
     @classmethod
-    def from_name(cls, name="NectarCam", version=None):
+    def from_name(cls, name: str = "NectarCam", version: int | None = None) -> Self:
         """Construct a CameraGeometry using the name of the camera and array.
 
         This expects that there is a resource accessible via
@@ -680,7 +729,6 @@ class CameraGeometry:
 
         Notes
         -----
-
         Warning: This method loads a pre-generated ``CameraGeometry`` and is
         thus not guaranteed to be the same pixel ordering or even positions that
         correspond with event data! Therefore if you are analysing data, you
@@ -693,7 +741,7 @@ class CameraGeometry:
 
         Parameters
         ----------
-        name : str
+        name
             Camera name (e.g. NectarCam, LSTCam, ...)
         version :
             camera version id
@@ -714,9 +762,9 @@ class CameraGeometry:
         table = get_table_dataset(tabname, role="dl0.tel.svc.camera")
         return CameraGeometry.from_table(table)
 
-    def to_table(self):
+    def to_table(self) -> Table:
         """
-        convert this to an `astropy.table.Table`
+        Convert this to an `astropy.table.Table`.
 
         The table format always stores the pixel positions in
         `~ctapipe.coordinates.CameraFrame`, so a geometry in another frame is
@@ -755,20 +803,23 @@ class CameraGeometry:
         return t
 
     @classmethod
-    def from_table(cls, url_or_table, **kwargs):
+    def from_table(
+        cls, url_or_table: str | PathLike[str] | Table, **kwargs: Any
+    ) -> Self:
         """
-        Load a CameraGeometry from an `astropy.table.Table` instance or a
-        file that is readable by `astropy.table.Table.read`
+        Load camera geometry from a table or a file.
+
+        The input can be an `astropy.table.Table` or any file supported by its
+        :attr:`~astropy.table.Table.read` method.
 
         Parameters
         ----------
-        url_or_table: string or astropy.table.Table
+        url_or_table
             either input filename/url or a Table instance
-        kwargs: extra keyword arguments
-            extra arguments passed to `astropy.table.Table.read`, depending on
-            file type (e.g. format, hdu, path)
+        **kwargs
+            Extra keyword arguments passed to `astropy.table.Table.read` when
+            reading a file, such as ``format``, ``hdu``, or ``path``.
         """
-
         tab = url_or_table
         if not isinstance(url_or_table, Table):
             tab = Table.read(url_or_table, **kwargs)
@@ -810,20 +861,29 @@ class CameraGeometry:
         return self.name
 
     @lazyproperty
-    def neighbors(self):
+    def neighbors(self) -> list[list[int]]:
         """A list of the neighbors pixel_ids for each pixel"""
         return [np.nonzero(r)[0].tolist() for r in self.neighbor_matrix]
 
     @lazyproperty
-    def neighbor_matrix(self):
+    def neighbor_matrix(self) -> NDArray[np.bool_]:
+        """Return the dense boolean pixel adjacency matrix in camera pixel order."""
         return self.neighbor_matrix_sparse.toarray()
 
     @lazyproperty
-    def max_neighbors(self):
+    def max_neighbors(self) -> np.integer:
+        """Return the maximum number of neighbors of any pixel in the camera."""
         return self.neighbor_matrix_sparse.sum(axis=1).max()
 
     @lazyproperty
-    def neighbor_matrix_sparse(self):
+    def neighbor_matrix_sparse(self) -> csr_array:
+        """
+        Return the sparse pixel adjacency matrix in camera pixel order.
+
+        Use the supplied adjacency matrix if available. Otherwise, infer
+        adjacency from the pixel positions, excluding diagonal neighbors
+        for square pixels.
+        """
         if self._neighbors is not None:
             return self._neighbors
 
@@ -834,14 +894,13 @@ class CameraGeometry:
 
         return self.calc_pixel_neighbors(diagonal=False)
 
-    def calc_pixel_neighbors(self, diagonal=False):
+    def calc_pixel_neighbors(self, diagonal: bool = False) -> csr_array:
         """
-        Calculate the neighbors of pixels using
-        a kdtree for nearest neighbor lookup.
+        Calculate the neighbors of pixels using a kdtree for nearest neighbor lookup.
 
         Parameters
         ----------
-        diagonal: bool
+        diagonal
             If rectangular geometry, also add diagonal neighbors
         """
         if self.n_pixels <= 1:
@@ -906,10 +965,12 @@ class CameraGeometry:
         return neighbor_matrix
 
     @lazyproperty
-    def pixel_moment_matrix(self):
+    def pixel_moment_matrix(self) -> np.ndarray:
         """
-        Pre-calculated matrix needed for higher-order moment calculation,
-        up to 4th order.
+        Return the matrix used to calculate higher-order pixel moments.
+
+        The rows contain powers and products of the pixel coordinates up to total degree
+        four.
 
         Note this is *not* recalculated if the CameraGeometry is modified.
 
@@ -929,7 +990,6 @@ class CameraGeometry:
             x*y^3, y^4
 
         """
-
         x = self.pix_x.value
         y = self.pix_y.value
 
@@ -952,15 +1012,14 @@ class CameraGeometry:
             ]
         )
 
-    def rotate(self, angle):
-        """rotate the camera coordinates about the center of the camera by
-        specified angle. Modifies the CameraGeometry in-place (so
-        after this is called, the pix_x and pix_y arrays are
-        rotated.
+    def rotate(self, angle: Angle | u.Quantity | str | ArrayLike) -> None:
+        """Rotate the pixel coordinates in place about the camera origin.
+
+        The rotation updates ``pix_x`` and ``pix_y``, subtracts the angle from
+        ``pix_rotation``, and resets ``cam_rotation`` to zero.
 
         Notes
         -----
-
         This is intended only to correct simulated data that are
         rotated by a fixed angle.  For the more general case of
         correction for camera pointing errors (rotations,
@@ -969,8 +1028,7 @@ class CameraGeometry:
 
         Parameters
         ----------
-
-        angle: value convertible to an `astropy.coordinates.Angle`
+        angle
             rotation angle with unit (e.g. 12 * u.deg), or "12d"
 
         """
@@ -987,8 +1045,14 @@ class CameraGeometry:
         self.pix_rotation = self.pix_rotation - angle
         self.cam_rotation = Angle(0, unit=u.deg)
 
-    def info(self, printer=print):
-        """print detailed info about this camera"""
+    def info(self, printer: Callable[[str], object] = print) -> None:
+        """Print detailed info about this camera
+
+        Parameters
+        ----------
+        printer
+            Callable that receives each formatted line. Defaults to `print`.
+        """
         printer(f'CameraGeometry: "{self}"')
         printer("   - num-pixels: {}".format(len(self.pix_id)))
         printer(f"   - pixel-type: {self.pix_type}")
@@ -998,21 +1062,25 @@ class CameraGeometry:
 
     @classmethod
     def make_rectangular(
-        cls, npix_x=40, npix_y=40, range_x=(-0.5, 0.5), range_y=(-0.5, 0.5)
-    ):
+        cls,
+        npix_x: int = 40,
+        npix_y: int = 40,
+        range_x: tuple[float, float] = (-0.5, 0.5),
+        range_y: tuple[float, float] = (-0.5, 0.5),
+    ) -> Self:
         """Generate a simple camera with 2D rectangular geometry.
 
         Used for testing.
 
         Parameters
         ----------
-        npix_x : int
+        npix_x
             number of pixels in X-dimension
-        npix_y : int
+        npix_y
             number of pixels in Y-dimension
-        range_x : (float,float)
+        range_x
             min and max of x pixel coordinates in meters
-        range_y : (float,float)
+        range_y
             min and max of y pixel coordinates in meters
 
         Returns
@@ -1038,13 +1106,13 @@ class CameraGeometry:
             pix_type=PixelShape.SQUARE,
         )
 
-    def get_border_pixel_mask(self, width=1):
+    def get_border_pixel_mask(self, width: int = 1) -> np.ndarray:
         """
         Get a mask for pixels at the border of the camera of arbitrary width
 
         Parameters
         ----------
-        width: int
+        width
             The width of the border in pixels
 
         Returns
@@ -1072,7 +1140,9 @@ class CameraGeometry:
         self._border_cache[width] = mask
         return mask
 
-    def position_to_pix_index(self, x, y):
+    def position_to_pix_index(
+        self, x: u.Quantity, y: u.Quantity
+    ) -> np.integer | NDArray[np.integer]:
         """
         Convert a position  to the corresponding pixel index.
 
@@ -1085,9 +1155,9 @@ class CameraGeometry:
 
         Parameters
         ----------
-        x : astropy.units.Quantity
+        x
            x coordinates of the position(s), must be in frame of the geometry
-        y : astropy.units.Quantity
+        y
            y coordinates of the position(s), must be in frame of the geometry
 
         Returns
@@ -1154,7 +1224,27 @@ class CameraGeometry:
         return np.squeeze(pix_indices) if scalar else pix_indices
 
     @staticmethod
-    def simtel_shape_to_type(pixel_shape):
+    def simtel_shape_to_type(pixel_shape: int) -> tuple[PixelShape, Angle]:
+        """
+        Translate a sim_telarray pixel shape code to a shape and rotation.
+
+        Parameters
+        ----------
+        pixel_shape
+            Pixel shape code from sim_telarray.
+
+        Returns
+        -------
+        PixelShape
+            Camera pixel shape.
+        astropy.coordinates.Angle
+            A copy of the pixel rotation associated with the code.
+
+        Raises
+        ------
+        ValueError
+            If the shape code is unknown.
+        """
         try:
             shape, rotation = SIMTEL_PIXEL_SHAPES[pixel_shape]
             # make sure we don't introduce a mutable global state
@@ -1164,4 +1254,9 @@ class CameraGeometry:
 
 
 class UnknownPixelShapeWarning(UserWarning):
+    """Warn when a SimTel camera has an unrecognized pixel shape.
+
+    The reader falls back to unrotated hexagonal pixels.
+    """
+
     pass

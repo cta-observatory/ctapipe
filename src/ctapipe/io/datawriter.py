@@ -4,6 +4,7 @@ Class to write DL1 (a,b) and DL2 (a) data from an event stream
 
 import pathlib
 from collections import defaultdict
+from typing import TYPE_CHECKING, Any
 
 import astropy.units as u
 import ctao_datamodel.models.dataproducts as dp
@@ -14,6 +15,9 @@ from astropy.stats import circmean
 from astropy.time import Time
 from ctao_datamodel.models.common import SiteID
 from traitlets import Dict, Instance
+from traitlets.config import Config
+
+from ctapipe.containers import SimulatedShowerDistribution
 
 from ..containers import (
     SubarrayEventContainer,
@@ -31,6 +35,9 @@ from .eventsource import EventSource
 from .hdf5dataformat import SIMULATION_TELESCOPE_CONFIG_GROUP
 from .hdf5tableio import HDF5TableWriter
 from .tableio import FixedPointColumnTransform, TelListToMaskTransform
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = ["DataWriter", "DATA_MODEL_VERSION"]
 
@@ -104,6 +111,20 @@ PROV = Provenance()
 
 class DataWriter(Component):
     """Serialize a sequence of events into the ctapipe HDF5 format.
+
+    Parameters
+    ----------
+    event_source
+        Source providing the subarray, available data levels, and observation or
+        simulation metadata for the output.
+    config
+        Configuration to use when no parent is provided.
+    parent
+        Parent from which to inherit configuration and logging.
+        Mutually exclusive with ``config``.
+    **kwargs
+        Trait values that override the configuration. For example, set the output path
+        and which data levels to write.
 
     Examples
     --------
@@ -202,22 +223,36 @@ class DataWriter(Component):
     peak_time_offset = Int(default_value=0).tag(config=True)
     peak_time_scale = Float(default_value=100.0).tag(config=True)
 
-    def __init__(self, event_source: EventSource, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        event_source: EventSource,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
+        Validate the output configuration and open the HDF5 data product.
+
+        The writer checks that any requested R0 or R1 waveforms are available and
+        validates the configured metadata before creating the file.
 
         Parameters
         ----------
-        event_source : EventSource
-            parent event source, which provides header information for the
-            subarray, observation, simulation configuration, and the obs_id
-        config : , optional
-            configuration class
-        parent : , optional
-            parent of this component in the config hierarchy (this supersedes
-            the config option)
-        **kwargs :
-            other options, such as parameters passed to parent.
+        event_source
+            Source of the input data levels and of the metadata written for the
+            subarray, observations, and simulation runs.
+        config
+            Configuration to use when no parent is provided.
+        parent
+            Parent from which to inherit configuration. Mutually exclusive with
+            ``config``.
+        **kwargs
+            Trait values that override the configuration.
 
+        Raises
+        ------
+        ctapipe.core.ToolConfigurationError
+            If R0 or R1 waveform output is requested but absent from the input.
         """
         super().__init__(config=config, parent=parent, **kwargs)
 
@@ -270,9 +305,15 @@ class DataWriter(Component):
     def __exit__(self, exc_type, exc_value, exc_traceback):
         self.finish()
 
-    def __call__(self, event: SubarrayEventContainer):
+    def __call__(self, event: SubarrayEventContainer) -> None:
         """
         Write a single event to the output file.
+
+        Parameters
+        ----------
+        event
+            Event containing the configured subarray and telescope data products to
+            append.
         """
         self._validate_event(event)
         self._at_least_one_event = True
@@ -448,12 +489,11 @@ class DataWriter(Component):
 
     def _write_dl2_telescope(self, tel_event: TelescopeEventContainer):
         """
-        write per-telescope DL2 shower information.
+        Write per-telescope DL2 shower information.
 
         Currently this writes to a single table per type of shower
         reconstruction and per algorithm, with all telescopes combined.
         """
-
         if tel_event.dl2 is None:
             return
         table_name = self.table_name(tel_event.index.tel_id)
@@ -472,8 +512,11 @@ class DataWriter(Component):
 
     def _write_dl2_subarray(self, event: SubarrayEventContainer):
         """
-        write per-telescope DL2 shower information to e.g.
-        `/dl2/event/stereo/{geometry,energy,classification}/<algorithm_name>`
+        Write the subarray-level DL2 results for an event.
+
+        For example, geometry results go to
+        ``/dl2/event/subarray/geometry/<algorithm_name>``. Only results present
+        in the event are written.
         """
         if event.dl2 is None:
             return
@@ -521,8 +564,8 @@ class DataWriter(Component):
         )
         self._constant_telescope_pointing_written[obs_id].add(tel_id)
 
-    def finish(self):
-        """called after all events are done"""
+    def finish(self) -> None:
+        """Called after all events are done"""
         self.log.info("Finishing output")
         if not self._at_least_one_event:
             self.log.warning("No events have been written to the output file")
@@ -533,8 +576,8 @@ class DataWriter(Component):
         PROV.add_output_file(str(self.output_path), role="DL1/Event")
 
     @property
-    def datalevels(self):
-        """returns a list of data levels requested"""
+    def datalevels(self) -> list[DataLevel]:
+        """Returns a list of data levels requested"""
         data_levels = []
         if self.write_dl1_images:
             data_levels.append(DataLevel.DL1_IMAGES)
@@ -551,7 +594,7 @@ class DataWriter(Component):
         return data_levels
 
     def _setup_compression(self):
-        """setup HDF5 compression"""
+        """Setup HDF5 compression"""
         self._hdf5_filters = tables.Filters(
             complevel=self.compression_level,
             complib=self.compression_type,
@@ -599,8 +642,9 @@ class DataWriter(Component):
 
     def _setup_writer(self):
         """
-        Create a TableWriter and setup any column exclusions
-        When complete, self._writer should be initialized
+        Initialize the table writer and configure column exclusions.
+
+        The initialized writer is stored in ``self._writer``.
         """
         writer = HDF5TableWriter(
             str(self.output_path),
@@ -678,8 +722,7 @@ class DataWriter(Component):
         self.log.debug("Writer initialized: %s", self._writer)
 
     def _write_scheduling_and_observation_blocks(self):
-        """write out SB and OB info"""
-
+        """Write out SB and OB info"""
         self.log.debug(
             "writing %d sbs and %d obs",
             len(self.event_source.scheduling_blocks.values()),
@@ -720,9 +763,16 @@ class DataWriter(Component):
                     (index, config),
                 )
 
-    def write_simulated_shower_distributions(self, distributions):
-        """Write the distribution of thrown showers."""
+    def write_simulated_shower_distributions(
+        self, distributions: dict[int, SimulatedShowerDistribution]
+    ) -> None:
+        """Write the distribution of thrown showers.
 
+        Parameters
+        ----------
+        distributions
+            Simulated shower distributions keyed by observation ID.
+        """
         self.log.debug("Writing simulation histograms")
 
         for container in distributions.values():
@@ -731,20 +781,27 @@ class DataWriter(Component):
                 containers=container,
             )
 
-    def table_name(self, tel_id):
-        """Create table name for a telescope-wise table for given ``tel_id``"""
+    def table_name(self, tel_id: int) -> str:
+        """Create table name for a telescope-wise table for given ``tel_id``
+
+        Parameters
+        ----------
+        tel_id
+            Telescope ID to encode in the table name.
+        """
         return f"tel_{tel_id:03d}"
 
     def _write_context_metadata_headers(self):
-        """write out any user-defined metadata in the context_metadata field to the
-        headers.
+        """Write user-defined context metadata to the headers.
+
+        The values come from ``context_metadata``. Each key is prefixed with ``CONTEXT``
+        before it is written to the file headers.
 
         This will create a set of headers that start with CONTEXT <KEY> = value
 
         Keys can be hierarchical separated by spaces
 
         """
-
         # first append CONTEXT to each key in the dict
 
         context_dict = {}
@@ -1011,15 +1068,14 @@ class DataWriter(Component):
 
     def _write_atmosphere_profile(self, path):
         """
-        write atmosphere profiles if they are in a tabular format
+        Write atmosphere profiles if they are in a tabular format
 
         Parameters
         ----------
-        path: str
+        path : str
             path in the HDF5 file where to place the profile
 
         """
-
         profile = self.event_source.atmosphere_density_profile
 
         if profile:

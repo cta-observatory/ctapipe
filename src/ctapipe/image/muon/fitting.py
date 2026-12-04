@@ -1,6 +1,13 @@
+"""Fit circles to weighted camera pixel positions for muon-ring analysis.
+
+The Kundu-Chaudhuri and Taubin methods estimate the ring center and radius
+from pixel coordinates and image weights.
+"""
+
 import astropy.units as u
 import numpy as np
 from astropy.units import Quantity
+from numpy.typing import ArrayLike
 
 from ...exceptions import OptionalDependencyMissing
 from ...utils.quantities import all_to_value
@@ -13,7 +20,12 @@ except ModuleNotFoundError:
     Minuit = None
 
 
-def kundu_chaudhuri_circle_fit(x, y, weights, nan_errors_flag=False):
+def kundu_chaudhuri_circle_fit(
+    x: ArrayLike | Quantity,
+    y: ArrayLike | Quantity,
+    weights: ArrayLike,
+    nan_errors_flag: bool = False,
+) -> tuple[Quantity, Quantity, Quantity, Quantity, Quantity, Quantity]:
     """
     Fast and reliable analytical circle fitting method.
 
@@ -22,13 +34,13 @@ def kundu_chaudhuri_circle_fit(x, y, weights, nan_errors_flag=False):
 
     Parameters
     ----------
-    x: array-like or astropy quantity
+    x
         x coordinates of the points
-    y: array-like or astropy quantity
+    y
         y coordinates of the points
-    weights: array-like
+    weights
         weights of the points
-    nan_errors_flag: bool
+    nan_errors_flag
         The flag defines whether errors are set to NaN.
 
     Returns
@@ -46,7 +58,6 @@ def kundu_chaudhuri_circle_fit(x, y, weights, nan_errors_flag=False):
     center_y_err : astropy.units.Quantity
         Fitted y-coordinate of the circle center error.
     """
-
     weights_sum = np.sum(weights)
     mean_x = np.sum(x * weights) / weights_sum
     mean_y = np.sum(y * weights) / weights_sum
@@ -80,8 +91,14 @@ def kundu_chaudhuri_circle_fit(x, y, weights, nan_errors_flag=False):
 
 
 def taubin_circle_fit(
-    x, y, mask, weights=None, r_initial=None, xc_initial=None, yc_initial=None
-):
+    x: ArrayLike | Quantity,
+    y: ArrayLike | Quantity,
+    mask: ArrayLike,
+    weights: ArrayLike | None = None,
+    r_initial: Quantity | None = None,
+    xc_initial: Quantity | None = None,
+    yc_initial: Quantity | None = None,
+) -> tuple[Quantity, Quantity, Quantity, Quantity, Quantity, Quantity]:
     """
     Perform a Taubin circle fit with weights (optional).
 
@@ -92,21 +109,21 @@ def taubin_circle_fit(
 
     Parameters
     ----------
-    x : array-like or astropy.units.Quantity
+    x
         x-coordinates of the points.
-    y : array-like or astropy.units.Quantity
+    y
         y-coordinates of the points.
-    mask : array-like of bool
+    mask
         Boolean mask indicating which pixels survive the cleaning process.
-    weights : array-like of float, optional
+    weights
         Weights for the points. If not provided, all points are assigned equal weights (1).
-    r_initial : astropy.units.Quantity, optional
+    r_initial
         Initial guess for the radius of the circle. If not provided, it defaults to 1.1 deg.
         1.1 deg. is the approximate Cherenkov photon angle produced by muons in the atmosphere
         at La Palma altitude (2426 m a.s.l.), with momentum greater than 15 GeV.
-    xc_initial : astropy.units.Quantity, optional
+    xc_initial
         Initial guess for the x-coordinate of the circle center. Defaults to 0.
-    yc_initial : astropy.units.Quantity, optional
+    yc_initial
         Initial guess for the y-coordinate of the circle center. Defaults to 0.
 
     Returns
@@ -126,7 +143,7 @@ def taubin_circle_fit(
 
     Raises
     ------
-    OptionalDependencyMissing
+    ~ctapipe.exceptions.OptionalDependencyMissing
         If the iminuit package is not installed.
 
     Notes
@@ -139,7 +156,6 @@ def taubin_circle_fit(
     ----------
     - Barcelona_Muons_TPA_final.pdf (slide 6)
     """
-
     if Minuit is None:
         raise OptionalDependencyMissing("iminuit")
 
@@ -197,19 +213,34 @@ def taubin_circle_fit(
 
 
 def make_loss_function(x, y, w):
-    """closure around taubin_loss_function to make
-    surviving pixel positions availaboe inside.
+    """Bind the surviving pixel positions to the Taubin loss function.
 
-    x, y: positions of pixels surviving the cleaning
-        should not be quantities
-    w : array-like of float, weights for the points
+    Parameters
+    ----------
+    x : ndarray
+        Coordinates along the first axis for the selected pixels, as bare values.
+    y : ndarray
+        Coordinates along the second axis for the same pixels, in the same units as x.
+    w : ndarray
+        Fit weights for the selected pixels.
     """
 
     def taubin_loss_function(xc, yc, r):
-        """taubin fit formula
-        reference : Barcelona_Muons_TPA_final.pdf (slide 6)
-        """
+        """Evaluate the Taubin fit formula.
 
+        reference : Barcelona_Muons_TPA_final.pdf (slide 6)
+
+        Parameters
+        ----------
+        xc : float
+            Trial circle center along the first axis, in the same units as the pixel
+            coordinates.
+        yc : float
+            Trial circle center along the second axis, in the same units as the pixel
+            coordinates.
+        r : float
+            Trial circle radius, in the same units as the pixel coordinates.
+        """
         distance_squared = (x - xc) ** 2 + (y - yc) ** 2
         upper_term = ((w * (distance_squared - r**2)) ** 2).sum()
         lower_term = (w * distance_squared).sum()
@@ -229,11 +260,11 @@ def naive_circle_fit_error_calculator(x, y, weights, radius, center_x, center_y)
 
     Parameters
     ----------
-    x: array-like or astropy quantity
+    x : array-like or astropy quantity
         x coordinates of the points
-    y: array-like or astropy quantity
+    y : array-like or astropy quantity
         y coordinates of the points
-    weights: array-like
+    weights : array-like
         weights of the points
     radius : astropy.units.Quantity
         Fitted radius of the circle.
@@ -251,7 +282,6 @@ def naive_circle_fit_error_calculator(x, y, weights, radius, center_x, center_y)
     center_y_err : astropy.units.Quantity
         Fitted y-coordinate of the circle center error.
     """
-
     weights_sum = np.sum(weights)
     radius_squared = (x - center_x) ** 2 + (y - center_y) ** 2
     delta = radius_squared - radius**2

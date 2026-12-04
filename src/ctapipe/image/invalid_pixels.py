@@ -21,7 +21,11 @@ class InvalidPixelHandler(TelescopeComponent, metaclass=ABCMeta):
 
     @abstractmethod
     def __call__(
-        self, tel_id, image, peak_time, pixel_mask
+        self,
+        tel_id: int,
+        image: np.ndarray,
+        peak_time: np.ndarray,
+        pixel_mask: np.ndarray,
     ) -> tuple[np.ndarray, np.ndarray]:
         """
         Handle invalid (broken, high noise, ...) pixels.
@@ -30,13 +34,13 @@ class InvalidPixelHandler(TelescopeComponent, metaclass=ABCMeta):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             telescope id
-        image : np.ndarray
+        image
             Array of pixel image values
-        peak_time : np.ndarray
+        peak_time
             Array of pixel peak_time values
-        pixel_mask : np.ndarray
+        pixel_mask
             Boolean mask of the pixels to be interpolated
             Shape: (n_channels, n_pixels), matching the image channels.
             For gain-selected images, use a gain-selected mask of shape (1, n_pixels).
@@ -51,7 +55,20 @@ class InvalidPixelHandler(TelescopeComponent, metaclass=ABCMeta):
 
 
 class NeighborAverage(InvalidPixelHandler):
-    def __call__(self, tel_id, image, peak_time, pixel_mask):
+    """Replace invalid image pixels with the mean of their valid neighbors.
+
+    Apply the camera's pixel adjacency separately for each gain channel.
+    The handler updates the charge and, when supplied, the peak time in place.
+    It fills pixels that have no valid neighbors with zeros.
+    """
+
+    def __call__(
+        self,
+        tel_id: int,
+        image: np.ndarray,
+        peak_time: np.ndarray,
+        pixel_mask: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Interpolate pixels in dl1 images and peak_times
 
         Pixels to be interpolated are replaced by the average value of their neighbors.
@@ -60,13 +77,13 @@ class NeighborAverage(InvalidPixelHandler):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             telescope id
-        image : np.ndarray
+        image
             Array of pixel image values
-        peak_time : np.ndarray
+        peak_time
             Array of pixel peak_time values
-        pixel_mask : np.ndarray
+        pixel_mask
             Boolean mask of the pixels to be interpolated
             Shape: (n_channels, n_pixels), matching the image channels.
             For gain-selected images, use a gain-selected mask of shape (1, n_pixels).

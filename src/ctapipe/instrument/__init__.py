@@ -1,3 +1,10 @@
+"""Describe the telescope subarray, its optics, and its cameras.
+
+Use `SubarrayDescription` to work with telescope positions and instrument
+metadata together. Camera geometry, readout settings, and optical models
+provide the instrument information needed for event processing.
+"""
+
 from .atmosphere import get_atmosphere_profile_functions
 from .camera import (
     CameraDescription,
@@ -7,7 +14,7 @@ from .camera import (
     PixelShape,
     UnknownPixelShapeWarning,
 )
-from .guess import guess_telescope
+from .guess import GuessingResult, guess_telescope
 from .optics import (
     ComaPSFModel,
     FocalLengthKind,
@@ -30,6 +37,7 @@ __all__ = [
     "CameraReadout",
     "get_atmosphere_profile_functions",
     "guess_telescope",
+    "GuessingResult",
     "OpticsDescription",
     "PixelGridType",
     "PixelShape",

@@ -105,7 +105,7 @@ class TrainParticleClassifier(Tool):
         BagItWriter,
     ]
 
-    def setup(self):
+    def setup(self) -> None:
         """
         Initialize components from config.
         """
@@ -151,7 +151,7 @@ class TrainParticleClassifier(Tool):
         )
         self.rng = np.random.default_rng(self.random_seed)
 
-    def start(self):
+    def start(self) -> None:
         """
         Train models per telescope type.
         """
@@ -240,7 +240,7 @@ class TrainParticleClassifier(Tool):
         )
         return table
 
-    def finish(self):
+    def finish(self) -> None:
         """
         Write-out trained models and cross-validation results.
         """

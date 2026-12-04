@@ -5,6 +5,7 @@ Handles reading of monitoring files
 import logging
 import warnings
 from contextlib import ExitStack
+from typing import TYPE_CHECKING, Any, Never, override
 
 import astropy.units as u
 import ctao_datamodel.models.dataproducts as dp
@@ -14,6 +15,9 @@ from astropy.coordinates import AltAz, SkyCoord
 from astropy.table import Row, Table
 from astropy.time import Time
 from astropy.utils.decorators import lazyproperty
+from traitlets.config import Config
+
+from ctapipe.core.component import Component
 
 from ..containers import (
     PEDESTAL_EVENT_TYPES,
@@ -39,6 +43,9 @@ from .metadata import read_ctao_metadata
 from .monitoringsource import AvailableTypes, MonitoringSource
 from .monitoringtypes import MonitoringType, TelescopeMonitoringType
 
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
+
 __all__ = ["HDF5MonitoringSource", "get_hdf5_monitoring_types"]
 
 logger = logging.getLogger(__name__)
@@ -53,6 +60,11 @@ def get_hdf5_monitoring_types(
 
     Currently only telescope monitoring tables are supported, so the array-wide
     availability is empty. Pixel statistics subtypes use their HDF5 group names.
+
+    Parameters
+    ----------
+    h5file
+        Input file or open handle to inspect for monitoring tables.
     """
     telescope_data = {}
     groups = (
@@ -133,6 +145,20 @@ class HDF5MonitoringSource(MonitoringSource):
     [[False False False ... False False False]]
     True
 
+    Parameters
+    ----------
+    subarray
+        Subarray to use for telescope lookups. It must be compatible with the input
+        files. With None, use the description from the first file.
+    config
+        Configuration to use when no parent is provided.
+    parent
+        Parent from which to inherit configuration and logging.
+        Mutually exclusive with ``config``.
+    **kwargs
+        Trait values that override the configuration. Supply ``input_files`` to select
+        the HDF5 monitoring files to read.
+
     Attributes
     ----------
     input_files: list of Paths
@@ -157,24 +183,30 @@ class HDF5MonitoringSource(MonitoringSource):
         help="Tolerance for timestamps outside monitoring validity ranges",
     ).tag(config=True)
 
-    def __init__(self, subarray=None, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        subarray: SubarrayDescription | None = None,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         MonitoringSource for monitoring files in the standard HDF5 data format
 
-        Parameters:
-        -----------
-        subarray : SubarrayDescription or None
+        Parameters
+        ----------
+        subarray
             Optional description of the subarray. If provided, the subarray
             description should match the one from the monitoring file(s).
-        config : traitlets.loader.Config
+        config
             Configuration specified by config file or cmdline arguments.
             Used to set traitlet values.
             Set to None if no configuration to pass.
-        parent:
+        parent
             Parent from which the config is used. Mutually exclusive with config
-        kwargs
+        **kwargs
+            Trait values that override the configuration.
         """
-
         super().__init__(
             subarray=subarray,
             config=config,
@@ -359,7 +391,7 @@ class HDF5MonitoringSource(MonitoringSource):
             )
 
     @property
-    def is_simulation(self):
+    def is_simulation(self) -> bool:
         """
         True for files with a simulation group at the root of the file.
         """
@@ -367,57 +399,96 @@ class HDF5MonitoringSource(MonitoringSource):
 
     @property
     def available_data(self) -> AvailableTypes:
+        """Return an empty tuple since only telescope-level data are available."""
         return ()
 
     @property
+    @override
     def available_telescope_data(
         self,
     ) -> dict[int, tuple[tuple[TelescopeMonitoringType, str | None], ...]]:
         return self._available_telescope_data.copy()
 
     @lazyproperty
-    def has_pixel_statistics(self):
+    def has_pixel_statistics(self) -> bool:
         """
         True for files that contain pixel statistics
         """
         return bool(self._pixel_statistics)
 
     @lazyproperty
-    def has_camera_coefficients(self):
+    def has_camera_coefficients(self) -> bool:
         """
         True for files that contain camera calibration coefficients
         """
         return bool(self._camera_coefficients)
 
     @lazyproperty
-    def has_pointings(self):
+    def has_pointings(self) -> bool:
         """
         True for files that contain pointing information
         """
         return bool(self._telescope_pointings)
 
     @property
-    def camera_coefficients(self):
+    def camera_coefficients(self) -> dict[int, Table]:
+        """Return the camera coefficient tables keyed by telescope ID."""
         return self._camera_coefficients
 
     @property
-    def pixel_statistics(self):
+    def pixel_statistics(self) -> dict[int, dict[str, Table]]:
+        """Return pixel statistics tables by telescope ID and statistic subtype."""
         return self._pixel_statistics
 
     @property
-    def telescope_pointings(self):
+    def telescope_pointings(self) -> dict[int, Table]:
+        """Return the telescope pointing tables keyed by telescope ID."""
         return self._telescope_pointings
 
     def get_table(
         self, monitoring_type: MonitoringType, subtype: str | None = None
     ) -> Table:
+        """
+        Request a subarray monitoring table.
+
+        Parameters
+        ----------
+        monitoring_type
+            Requested subarray monitoring type.
+        subtype
+            Requested subtype, where applicable.
+
+        Raises
+        ------
+        KeyError
+            Always, since this source provides only telescope-level monitoring.
+            Use `get_telescope_table` for those tables.
+        """
         raise KeyError(
             f"Monitoring data {(monitoring_type, subtype)} not available in this source."
         )
 
     def get_values(
         self, time: Time, monitoring_type: MonitoringType, subtype: str | None = None
-    ):
+    ) -> Never:
+        """
+        Request subarray monitoring values at a given time.
+
+        Parameters
+        ----------
+        time
+            Requested timestamp or timestamps.
+        monitoring_type
+            Requested subarray monitoring type.
+        subtype
+            Requested subtype, where applicable.
+
+        Raises
+        ------
+        KeyError
+            Always, since this source provides only telescope-level monitoring.
+            Use `get_telescope_values` for those values.
+        """
         raise KeyError(
             f"Monitoring data {(monitoring_type, subtype)} not available in this source."
         )
@@ -440,6 +511,7 @@ class HDF5MonitoringSource(MonitoringSource):
             f"{tel_id}. Available data: {available}"
         )
 
+    @override
     def get_telescope_table(
         self,
         tel_id: int,
@@ -542,13 +614,14 @@ class HDF5MonitoringSource(MonitoringSource):
             )
         return interpolator(tel_id, time, self.timestamp_tolerance)
 
+    @override
     def get_telescope_values(
         self,
         tel_id: int,
         time: Time,
         monitoring_type: TelescopeMonitoringType,
         subtype: str | None = None,
-    ):
+    ) -> SkyCoord | dict[str, Any]:
         self._check_telescope_data(tel_id, monitoring_type, subtype)
         if monitoring_type == TelescopeMonitoringType.TELESCOPE_POINTINGS:
             return self._get_telescope_pointing_values(tel_id, time)
@@ -557,13 +630,13 @@ class HDF5MonitoringSource(MonitoringSource):
         elif monitoring_type == TelescopeMonitoringType.PIXEL_STATISTICS:
             return self._get_pixel_statistics_values(tel_id, time, subtype)
 
-    def fill_monitoring_container(self, event: SubarrayEventContainer):
+    def fill_monitoring_container(self, event: SubarrayEventContainer) -> None:
         """
         Fill the monitoring container for a given event.
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             The event to fill the monitoring container for. Gain selection is
             taken from R1 or DL0, or from pixel status for DL1-only input.
             Gain-selected pixel statistics have shape (n_pixels,); calibration
@@ -621,9 +694,9 @@ class HDF5MonitoringSource(MonitoringSource):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             The telescope ID to retrieve the monitoring data for.
-        time : astropy.time.Time
+        time
             Target timestamp to find the telescope pointing data for.
 
         Returns
@@ -648,15 +721,15 @@ class HDF5MonitoringSource(MonitoringSource):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             The telescope ID to retrieve the monitoring data for.
-        time : astropy.time.Time or None
+        time
             Optional target timestamp(s) to find the camera monitoring data for. The target
             timestamp(s) are required to interpolate the monitoring data of observation.
             For monitoring data of simulation, the first entry of the monitoring data is typically
             used if no timestamp is provided.
 
-        selected_gain_channel : np.ndarray or None
+        selected_gain_channel
             Optional channel index for each pixel. Select these channels in
             pixel statistics and calibration coefficients. Statistics lose the
             channel axis; coefficients retain a singleton channel axis.
@@ -735,10 +808,10 @@ class HDF5MonitoringSource(MonitoringSource):
 
         Parameters
         ----------
-        time : astropy.time.Time
-            Target timestamp(s) to find the interval.
         table : astropy.table.Table
             Table containing ordered timestamp data.
+        time : astropy.time.Time
+            Target timestamp(s) to find the interval.
 
         Returns
         -------
@@ -747,7 +820,6 @@ class HDF5MonitoringSource(MonitoringSource):
             the corresponding data (with units preserved as Quantity objects) for the
             requested time(s) as values.
         """
-
         mjd_times = np.atleast_1d(time.to_value("mjd"))
         table_times = table["time"]
         # Convert timestamp tolerance to MJD days

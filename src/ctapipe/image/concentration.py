@@ -1,5 +1,14 @@
+"""Measure how concentrated the charge is in a cleaned camera image.
+
+The ratios compare the brightest pixel, the pixels near the charge
+centroid, and the pixels inside the Hillas ellipse with the total image charge.
+"""
+
 import astropy.units as u
 import numpy as np
+from numpy.typing import ArrayLike
+
+from ctapipe.containers import HillasParametersContainer
 
 from ..containers import ConcentrationContainer
 from ..instrument import CameraGeometry
@@ -9,7 +18,9 @@ from .hillas import camera_to_shower_coordinates
 __all__ = ["concentration_parameters"]
 
 
-def concentration_parameters(geom: CameraGeometry, image, hillas_parameters):
+def concentration_parameters(
+    geom: CameraGeometry, image: ArrayLike, hillas_parameters: HillasParametersContainer
+) -> ConcentrationContainer:
     """
     Calculate concentration values.
 
@@ -20,13 +31,13 @@ def concentration_parameters(geom: CameraGeometry, image, hillas_parameters):
 
     Parameters
     ----------
-    geom : ctapipe.instrument.CameraGeometry
+    geom
         Camera geometry transformed to
         `~ctapipe.coordinates.TelescopeFrame`. The pixel coordinates must have
         angular units and use the same frame as ``hillas_parameters``.
-    image : array_like
+    image
         Charge in each pixel after image cleaning.
-    hillas_parameters : ctapipe.containers.HillasParametersContainer
+    hillas_parameters
         Result of :func:`~ctapipe.image.hillas_parameters` for ``geom``, with
         angular coordinates in the same telescope frame.
 
@@ -41,7 +52,6 @@ def concentration_parameters(geom: CameraGeometry, image, hillas_parameters):
         If the geometry coordinates and Hillas parameters do not have compatible
         angular units.
     """
-
     h = hillas_parameters
     unit = h.fov_lon.unit
     pix_x, pix_y, x, y, length, width, pixel_width = all_to_value(

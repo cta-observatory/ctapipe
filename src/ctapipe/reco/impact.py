@@ -3,14 +3,19 @@ Implementation of the ImPACT reconstruction algorithm
 """
 
 import copy
+from collections.abc import Mapping
 from string import Template
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.ma as ma
 from astropy import units as u
 from astropy.coordinates import AltAz, SkyCoord
+from numpy.typing import ArrayLike
 from scipy.stats import norm
 
+from ctapipe.atmosphere import AtmosphereDensityProfile
+from ctapipe.containers import HillasParametersContainer, SubarrayEventContainer
 from ctapipe.core import traits
 from ctapipe.exceptions import OptionalDependencyMissing
 
@@ -49,6 +54,9 @@ from .reconstructor import (
     TooFewTelescopesException,
 )
 
+if TYPE_CHECKING:
+    from ctapipe.instrument.subarray import SubarrayDescription
+
 try:
     from iminuit import Minuit
 except ModuleNotFoundError:
@@ -75,11 +83,10 @@ __all__ = ["ImPACTReconstructor"]
 
 
 class ImPACTReconstructor(HillasGeometryReconstructor):
-    """This class is an implementation if the impact_reco Monte Carlo
-    Template based image fitting method from parsons14.  This method uses a
-    comparison of the predicted image from a library of image
-    templates to perform a maximum likelihood fit for the shower axis,
-    energy and height of maximum.
+    """Reconstruct showers by fitting ImPACT image templates.
+
+    The Monte Carlo template fit follows [parsons14]_ and maximizes the likelihood for
+    the shower axis, energy, and depth of shower maximum.
 
     Besides the image information, there is also the option to use the time gradient of the pixels
     across the image as additional information in the fit. This requires an additional set of templates
@@ -95,13 +102,16 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         The telescope subarray to use for reconstruction
-    atmosphere_profile : ctapipe.atmosphere.AtmosphereDensityProfile
+    atmosphere_profile
         Density vs. altitude profile of the local atmosphere
-    dummy_reconstructor : bool, optional
+    dummy_reconstructor
         Option to use a set of dummy templates. This can be used for testing the algorithm,
         but for any actual reconstruction should be set to its default False
+    **kwargs
+        Configuration passed to the base reconstructor, including ``config``,
+        ``parent``, and trait values such as ``root_dir`` for the template location.
 
     References
     ----------
@@ -138,8 +148,12 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
     needs_atmosphere_profile = True
 
     def __init__(
-        self, subarray, atmosphere_profile, dummy_reconstructor=False, **kwargs
-    ):
+        self,
+        subarray: "SubarrayDescription",
+        atmosphere_profile: AtmosphereDensityProfile,
+        dummy_reconstructor: bool = False,
+        **kwargs: Any,
+    ) -> None:
         if Minuit is None:
             raise OptionalDependencyMissing("iminuit") from None
 
@@ -181,16 +195,15 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
 
         self.dummy_reconstructor = dummy_reconstructor
 
-    def __call__(self, event):
+    def __call__(self, event: SubarrayEventContainer) -> None:
         """
         Perform the full shower geometry reconstruction on the input event.
 
         Parameters
         ----------
-        event : container
+        event
             `ctapipe.containers.SubarrayEventContainer`
         """
-
         self._prepare_event(event)
         try:
             hillas_dict = self._create_hillas_dict(event)
@@ -265,13 +278,14 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
 
         self._store_impact_parameter(event)
 
-    def initialise_templates(self, tel_type):
-        """Check if templates for a given telescope type has been initialised
-        and if not do it and add to the dictionary
+    def initialise_templates(self, tel_type: Mapping[int, str]) -> bool:
+        """Load templates for a telescope type if they are not already loaded.
+
+        The templates are cached by telescope type.
 
         Parameters
         ----------
-        tel_type: dictionary
+        tel_type
             Dictionary of telescope types in event
 
         Returns
@@ -279,7 +293,6 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
         boolean: Confirm initialisation
 
         """
-
         for t in tel_type:
             if tel_type[t] in self.prediction.keys() or tel_type[t] == "DUMMY":
                 continue
@@ -313,11 +326,11 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
 
         return True
 
-    def get_hillas_mean(self):
-        """This is a simple function to find the peak position of each image
-        in an event which will be used later in the Xmax calculation. Peak is
-        found by taking the average position of the n hottest pixels in the
-        image.
+    def get_hillas_mean(self) -> None:
+        """Store the Hillas centroids and intensities for the shower maximum estimate.
+
+        Each telescope contributes its image centroid in radians and its total image
+        charge.
         """
         peak_x = np.zeros([len(self.pixel_x)])  # Create blank arrays for peaks
         # rather than a dict (faster)
@@ -342,22 +355,25 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
 
     # This function would be useful elsewhere so probably be implemented in a
     # more general form
-    def get_shower_max(self, source_x, source_y, core_x, core_y, zen):
-        """Function to calculate the depth of shower maximum geometrically
-        under the assumption that the shower maximum lies at the
-        brightest point of the camera image.
+    def get_shower_max(
+        self, source_x: float, source_y: float, core_x: float, core_y: float, zen: float
+    ) -> float:
+        """Estimate the slant depth of shower maximum in grams per square centimeter.
+
+        Combine the geometric estimates from the image centroids and impact distances,
+        then use the atmospheric profile to convert the altitude to slant depth.
 
         Parameters
         ----------
-        source_x: float
+        source_x
             Event source position in nominal frame
-        source_y: float
+        source_y
             Event source position in nominal frame
-        core_x: float
+        core_x
             Event core position in telescope tilted frame
-        core_y: float
+        core_y
             Event core position in telescope tilted frame
-        zen: float
+        zen
             Zenith angle of event
 
         Returns
@@ -403,90 +419,123 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
         return slant_depth.to_value(u.g / (u.cm * u.cm))
 
     def image_prediction(
-        self, tel_type, zenith, azimuth, energy, impact, x_max, pix_x, pix_y
-    ):
-        """Creates predicted image for the specified pixels, interpolated
-        from the template library.
+        self,
+        tel_type: str,
+        zenith: float,
+        azimuth: float,
+        energy: ArrayLike,
+        impact: ArrayLike,
+        x_max: ArrayLike,
+        pix_x: np.ndarray,
+        pix_y: np.ndarray,
+    ) -> np.ndarray:
+        """Predict the camera image by interpolating templates.
+
+        The template is evaluated at the specified pixels.
 
         Parameters
         ----------
-        tel_type: string
-            Telescope type specifier
-        energy: float
-            Event energy (TeV)
-        impact: float
-            Impact diance of shower (metres)
-        x_max: float
-            Depth of shower maximum (num bins from expectation)
-        pix_x: ndarray
-            X coordinate of pixels
-        pix_y: ndarray
-            Y coordinate of pixels
+        tel_type
+            Telescope type key used to select the loaded template interpolator.
+        zenith
+            Zenith angle in degrees at which to interpolate the templates.
+        azimuth
+            Azimuth in degrees at which to interpolate the templates.
+        energy
+            Shower energies in TeV.
+        impact
+            Shower impact distances in metres.
+        x_max
+            Slant depth of shower maximum relative to the template's expected
+            depth at each energy, in g/cm².
+        pix_x
+            Pixel x coordinates in the template plane, in degrees.
+        pix_y
+            Pixel y coordinates in the template plane, in degrees.
 
         Returns
         -------
-        ndarray: predicted amplitude for all pixels
+        ndarray
+            Expected charge at the supplied pixel positions.
 
         """
         return self.prediction[tel_type](
             zenith, azimuth, energy, impact, x_max, pix_x, pix_y
         )
 
-    def predict_time(self, tel_type, zenith, azimuth, energy, impact, x_max):
-        """Creates predicted image for the specified pixels, interpolated
-        from the template library.
+    def predict_time(
+        self,
+        tel_type: str,
+        zenith: float,
+        azimuth: float,
+        energy: np.ndarray,
+        impact: np.ndarray,
+        x_max: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Predict the gradient of pixel peak times along each telescope image.
 
         Parameters
         ----------
-        tel_type: string
-            Telescope type specifier
-        energy: float
-            Event energy (TeV)
-        impact: float
-            Impact diance of shower (metres)
-        x_max: float
-            Depth of shower maximum (num bins from expectation)
+        tel_type
+            Telescope type used to select the template library.
+        zenith
+            Template zenith angle in degrees.
+        azimuth
+            Template azimuth angle in degrees.
+        energy
+            Shower energies in TeV.
+        impact
+            Impact distances in meters.
+        x_max
+            Shower maximum depth offsets from the expected depth, in grams per
+            square centimeter.
 
         Returns
         -------
-        ndarray: predicted amplitude for all pixels
-
+        gradient : ndarray
+            Expected gradient along each image.
+        gradient_rms : ndarray
+            RMS of the gradient from each template.
         """
         time = self.time_prediction[tel_type](zenith, azimuth, energy, impact, x_max)
         return time.T[0], time.T[1]
 
     def get_likelihood(
         self,
-        source_x,
-        source_y,
-        core_x,
-        core_y,
-        energy,
-        x_max_scale,
-        goodness_of_fit=False,
-    ):
-        """Get the likelihood that the image predicted at the given test
-        position matches the camera image.
+        source_x: float,
+        source_y: float,
+        core_x: float,
+        core_y: float,
+        energy: float,
+        x_max_scale: float,
+        goodness_of_fit: bool = False,
+    ) -> float | np.ndarray:
+        """Compute the objective used to fit the measured camera images.
+
+        Sum the negative log likelihood over selected pixels, adding the timing term
+        when enabled. In goodness-of-fit mode, return one value per telescope instead.
 
         Parameters
         ----------
-        source_x: float
-            Source position of shower in the nominal system (in deg)
-        source_y: float
-            Source position of shower in the nominal system (in deg)
-        core_x: float
+        source_x
+            Source position of shower in the nominal frame in radians.
+        source_y
+            Source position of shower in the nominal frame in radians.
+        core_x
             Core position of shower in tilted telescope system (in m)
-        core_y: float
+        core_y
             Core position of shower in tilted telescope system (in m)
-        energy: float
+        energy
             Shower energy (in TeV)
-        x_max_scale: float
+        x_max_scale
             Scaling factor applied to geometrically calculated Xmax
-        goodness_of_fit: boolean
+        goodness_of_fit
             Determines whether expected likelihood should be subtracted from result
+
         Returns
         -------
-        float: Likelihood the model represents the camera image at this position
+        float or ndarray
+            Fit objective, or one goodness-of-fit value per telescope.
 
         """
         if np.isnan(source_x) or np.isnan(source_y):
@@ -629,36 +678,36 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
 
     def set_event_properties(
         self,
-        hillas_dict,
-        image_dict,
-        time_dict,
-        mask_dict,
-        subarray,
-        array_pointing,
-        telescope_pointing,
-    ):
-        """The setter class is used to set the event properties within this
-        class before minimisation can take place. This simply copies a
-        bunch of useful properties to class members, so that we can
-        use them later without passing all this information around.
+        hillas_dict: dict[int, HillasParametersContainer],
+        image_dict: dict[int, np.ndarray],
+        time_dict: dict[int, np.ndarray],
+        mask_dict: dict[int, np.ndarray],
+        subarray: "SubarrayDescription",
+        array_pointing: SkyCoord,
+        telescope_pointing: SkyCoord,
+    ) -> None:
+        """Store event properties for the minimization.
+
+        The values are stored on the reconstructor for reuse by the fit.
 
         Parameters
         ----------
-        hillas_dict: dict
+        hillas_dict
             dictionary with telescope IDs as key and
             HillasParametersContainer instances as values
-        image_dict: dict
+        image_dict
             Amplitude of pixels in camera images
-        time_dict: dict
+        time_dict
             Time information per each pixel in camera images
-        mask_dict: dict
+        mask_dict
             Event image masks
-        subarray: dict
-            Type of telescope
-        array_pointing: SkyCoord[AltAz]
+        subarray
+            Instrument description supplying telescope positions and camera types.
+        array_pointing
             Array pointing direction in the AltAz Frame
-        telescope_pointing: SkyCoord[AltAz]
+        telescope_pointing
             Telescope pointing directions in the AltAz Frame
+
         Returns
         -------
         None
@@ -771,29 +820,49 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
 
     def predict(
         self,
-        hillas_dict,
-        subarray,
-        array_pointing,
-        shower_seed,
-        energy_seed,
-        telescope_pointings=None,
-        image_dict=None,
-        mask_dict=None,
-        time_dict=None,
-    ):
+        hillas_dict: dict[int, HillasParametersContainer],
+        subarray: "SubarrayDescription",
+        array_pointing: SkyCoord,
+        shower_seed: Mapping[str, ReconstructedGeometryContainer],
+        energy_seed: Mapping[str, ReconstructedEnergyContainer],
+        telescope_pointings: dict[int, SkyCoord] | None = None,
+        image_dict: dict[int, np.ndarray] | None = None,
+        mask_dict: dict[int, np.ndarray] | None = None,
+        time_dict: dict[int, np.ndarray] | None = None,
+    ) -> tuple[ReconstructedGeometryContainer, ReconstructedEnergyContainer]:
         """Predict method for the ImPACT reconstructor.
+
         Used to calculate the reconstructed ImPACT shower geometry and energy.
 
         Parameters
         ----------
-        shower_seed: ReconstructedShowerContainer
-            Seed shower geometry to be used in the fit
-        energy_seed: ReconstructedEnergyContainer
-            Seed energy to be used in fit
+        hillas_dict
+            Hillas image parameters keyed by ID for the telescopes in the fit.
+        subarray
+            Subarray supplying the telescope positions, camera geometry, and optics.
+        array_pointing
+            Array pointing in AltAz. Defines the nominal and tilted ground frames.
+        shower_seed
+            Initial geometry estimates, keyed by reconstruction algorithm. The fit
+            uses the direction and ground impact position from each estimate.
+        energy_seed
+            Initial energy estimates in TeV, keyed by reconstruction algorithm.
+            The fit tries each energy estimate with each geometry estimate.
+        telescope_pointings
+            Per-telescope pointing directions in AltAz.
+        image_dict
+            DL1 image charges in camera pixel order, keyed by telescope ID.
+        mask_dict
+            Boolean pixel mask for each telescope. True selects pixels for the fit.
+        time_dict
+            DL1 pulse times in ns in camera pixel order, keyed by telescope ID.
 
         Returns
         -------
-        ReconstructedShowerContainer, ReconstructedEnergyContainer:
+        ReconstructedGeometryContainer
+            Fitted shower direction, core position, and shower maximum altitude.
+        ReconstructedEnergyContainer
+            Fitted shower energy.
         """
         if image_dict is None:
             raise EmptyImages("Images not passed to ImPACT reconstructor")
@@ -957,23 +1026,37 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
 
     def minimise(
         self,
-        params,
-        step,
-        limits,
-    ):
+        params: ArrayLike,
+        step: ArrayLike,
+        limits: ArrayLike,
+    ) -> tuple[tuple[float, ...], tuple[float, ...], float]:
         """
+        Fit the shower parameters by minimizing the ImPACT objective.
+
+        The source position, core position, energy, and shower-maximum scale are
+        free. The fit starts with a scale of one and keeps goodness-of-fit mode
+        disabled.
 
         Parameters
         ----------
-        params: ndarray
-            Seed parameters for fit
-        step: ndarray
-            Initial step size in the fit
-        limits: ndarray
-            Fit bounds
+        params
+            Initial direction coordinates in radians, core coordinates in meters,
+            and energy in TeV, in that order.
+        step
+            Initial Minuit step sizes in parameter order: source x and y, core x
+            and y, energy, shower-maximum scale, and the fixed mode flag.
+        limits
+            Lower and upper parameter limits in the same order as ``step``.
+
         Returns
         -------
-        tuple: best fit parameters and errors
+        parameters : tuple of float
+            Fitted source x and y, core x and y, energy, and shower-maximum scale.
+        errors : tuple of float
+            Minuit errors in fitted-parameter order. The current implementation
+            uses the core-x error for both core coordinates.
+        objective_value : float
+            Value of the minimized objective at the fitted parameters.
         """
         limits = np.asarray(limits)
 
@@ -1026,11 +1109,11 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
             minimizer.fval,
         )
 
-    def reset_interpolator(self):
+    def reset_interpolator(self) -> None:
         """
-        This function is needed in order to reset some variables in the interpolator
-        at each new event. Without this reset, a new event starts with information
-        from the previous event.
+        Reset the interpolators for a new event.
+
+        This prevents cached information from one event from carrying over to the next.
         """
         for key in self.prediction:
             self.prediction[key].reset()

@@ -1,6 +1,8 @@
 """
-Table interpolation class, to allow interpolation of 2D images in any number of other
-dimensions. Reads in an interim FITS table as defined below:
+Interpolate two-dimensional templates stored in lookup tables.
+
+The FITS input contains two-dimensional images on a grid in any number of additional
+dimensions.
 
 Tables organised as a standard FITS image file with each table as an image HDU.
 ---------------
@@ -30,25 +32,31 @@ TODO:
 
 import numpy as np
 from astropy.io import fits
+from numpy.typing import ArrayLike
 from scipy import interpolate
 
 
 class TableInterpolator:
     """
-    This is a simple class for loading lookup tables from a fits file and
-    interpolating between them
+    Load and interpolate templates from a FITS table.
+
+    Parameters
+    ----------
+    filename
+        FITS file containing the template images and lookup coordinates.
+    verbose
+        Verbosity for reporting template loading and interpolation.
     """
 
-    def __init__(self, filename, verbose=1):
+    def __init__(self, filename: str, verbose: int = 1) -> None:
         """
-        Initialisation of class to load templates from a file and create the interpolation
-        objects
+        Load the templates and initialize their interpolators.
 
         Parameters
         ----------
-        filename: string
+        filename
             Location of Template file
-        verbose: int
+        verbose
             Verbosity level,
             0 = no logging
             1 = File + interpolation point information
@@ -74,14 +82,17 @@ class TableInterpolator:
             fill_value=0,
         )
 
-    def parse_fits_table(self, filename):
+    def parse_fits_table(
+        self, filename: str
+    ) -> tuple[
+        list[np.ndarray], tuple[np.ndarray, np.ndarray], list[np.ndarray | None]
+    ]:
         """
-        Function opens tables contained within fits files and parses them into a format
-        recognisable by the interpolator.
+        Parse a FITS lookup table for the interpolator.
 
         Parameters
         ----------
-        filename: str
+        filename
             Name of table file
 
         Returns
@@ -126,38 +137,44 @@ class TableInterpolator:
         bins = (x_bins, y_bins)
         return grid, bins, template
 
-    def interpolate(self, params, pixel_pos_x, pixel_pos_y):
+    def interpolate(
+        self, params: ArrayLike, pixel_pos_x: np.ndarray, pixel_pos_y: np.ndarray
+    ) -> np.ndarray:
         """
+        Evaluate an interpolated image template at the requested pixel positions.
+
+        The template is first interpolated over the shower parameters and then
+        evaluated on its regular image grid.
 
         Parameters
         ----------
-        params: ndarray
-            numpy array of interpolation parameters
-            currently [energy, impact distance, xmax]
-        pixel_pos_x: ndarray
-            pixel position in degrees
-        pixel_pos_y: ndarray
-            pixel position in degrees
+        params
+            Shower parameters in the order specified by the template file,
+            typically energy, impact distance, and depth of shower maximum.
+        pixel_pos_x
+            Pixel x coordinates in degrees.
+        pixel_pos_y
+            Corresponding pixel y coordinates in degrees.
 
         Returns
         -------
-        ndarray of expected intensity for all pixel positions given
-
+        ndarray
+            Expected intensity at each pixel position. Positions outside the
+            template's image grid receive zero.
         """
-
         image = self.interpolated_image(params)
         self.grid_interp.values = image
 
         points = np.array([pixel_pos_x, pixel_pos_y])
         return self.grid_interp(points.T)
 
-    def interpolated_image(self, params):
+    def interpolated_image(self, params: np.ndarray) -> np.ndarray:
         """
         Function for creating a ful interpolated image template from the interpolation library
 
         Parameters
         ----------
-        params: ndarray
+        params
             numpy array of interpolation parameters
             currently [energy, impact distance, xmax]
 

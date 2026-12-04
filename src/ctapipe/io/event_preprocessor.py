@@ -18,7 +18,14 @@ from ..core import (
 __all__ = ["EventPreprocessor"]
 
 
-from typing import Callable
+from typing import TYPE_CHECKING, Any, Callable
+
+from astropy.table import Table
+from traitlets.config import Config
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 
 class FeatureSetRegistry:
@@ -29,6 +36,11 @@ class FeatureSetRegistry:
     @classmethod
     def register(cls, name: str):
         """Register a feature set configuration.
+
+        Parameters
+        ----------
+        name : str
+            Name under which to register a feature-set factory.
 
         Examples
         --------
@@ -55,7 +67,13 @@ class FeatureSetRegistry:
 
     @classmethod
     def get(cls, name: str):
-        """Get a registered configuration function."""
+        """Get a registered configuration function.
+
+        Parameters
+        ----------
+        name : str
+            Name of the registered feature set to look up.
+        """
         return cls._registry.get(name)
 
     @classmethod
@@ -224,6 +242,21 @@ class EventPreprocessor(Component):
 
     - `~astropy.coordinates.angular_separation`
     - `~ctapipe.coordinates.altaz_to_nominal`
+
+    Parameters
+    ----------
+    config
+        Configuration to use when no parent is provided.
+    parent
+        Parent from which to inherit configuration and logging.
+        Mutually exclusive with ``config``.
+    subarray
+        Subarray available to feature expressions. Required for DL2-to-DL3
+        processing, which uses the reference location for sky coordinates and
+        the telescope layout to compute multiplicity.
+    **kwargs
+        Trait values that override the configuration. Set ``feature_set`` to choose a
+        registered feature set or to use a custom list of output features.
     """
 
     mode = traits.UseEnum(
@@ -283,7 +316,13 @@ class EventPreprocessor(Component):
         physical_type=u.physical.time,
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, subarray=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        subarray: "SubarrayDescription | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
         self.subarray = subarray
         self.required_attributes = []
@@ -318,15 +357,15 @@ class EventPreprocessor(Component):
                 "of features in the configuration (DL2EventPreprocessor.features)."
             )
 
-    def __call__(self, table, **other_attributes):
+    def __call__(self, table: Table, **other_attributes: Any) -> Table:
         """
         Return new table with only the columns in features.
 
         Parameters
         ----------
-        table: Table
+        table
            Table to process
-        **other_attributes: Any
+        **other_attributes
            Other functions or objects that the FeatureGenerator should have
            access to, in addition to the default ones. The ``dl2_to_dl3`` feature
            set requires ``gammaness_cut_function(gammaness, energy)`` and

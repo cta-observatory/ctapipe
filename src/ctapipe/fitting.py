@@ -19,13 +19,17 @@ __all__ = [
 
 
 @njit(cache=not CTAPIPE_DISABLE_NUMBA_CACHE)
-def design_matrix(x):
+def design_matrix(x: np.ndarray) -> np.ndarray:
     """
-    Build the design matrix for linear regression for
-    a given array of x-values.
+    Build the design matrix for linear regression for a given array of x-values.
 
     This creates a (N, 2) matrix, where the first column are the
     x values and the second contains all 1.
+
+    Parameters
+    ----------
+    x
+        One-dimensional predictor values for the first column of the design matrix.
     """
     X = np.empty((len(x), 2), dtype=x.dtype)
     X[:, 0] = x
@@ -35,15 +39,15 @@ def design_matrix(x):
 
 
 @njit(cache=not CTAPIPE_DISABLE_NUMBA_CACHE)
-def linear_regression(X, y):
+def linear_regression(X: np.ndarray, y: np.ndarray) -> np.ndarray:
     """
     Analytical linear regression
 
     Parameters
     ----------
-    X: np.array
+    X
         Design matrix of shape (N, 2), as created by `~ctapipe.fitting.design_matrix`
-    y: np.array
+    y
         y values
     """
     mat = X.T @ X
@@ -54,46 +58,48 @@ def linear_regression(X, y):
 
 
 @njit(cache=not CTAPIPE_DISABLE_NUMBA_CACHE)
-def residual_sum_of_squares(X, y, beta):
+def residual_sum_of_squares(
+    X: np.ndarray, y: np.ndarray, beta: np.ndarray
+) -> np.floating:
     """Calculate the residual sum of squares
 
     Parameters
     ----------
-    X: np.array
+    X
         Design matrix of shape (N, 2), as created by ``~ctapipe.fitting.design_matrix``
-    y: np.array
+    y
         y values
-    beta: np.array
+    beta
         Parameter vector of the linear regression
     """
     return np.sum(residuals(X, y, beta) ** 2)
 
 
 @njit(cache=not CTAPIPE_DISABLE_NUMBA_CACHE)
-def residuals(X, y, beta):
+def residuals(X: np.ndarray, y: np.ndarray, beta: np.ndarray) -> np.ndarray:
     """Calculate the residuals of a linear regression.
 
     Parameters
     ----------
-    X: np.array
+    X
         Design matrix of shape (N, 2), as created by ``~ctapipe.fitting.design_matrix``
-    y: np.array
+    y
         y values
-    beta: np.array
+    beta
         Parameter vector of the linear regression
     """
     return y - (X[:, 0] * beta[0] + beta[1])
 
 
 @njit(cache=not CTAPIPE_DISABLE_NUMBA_CACHE)
-def choose_two_without_replacement(rng, n):
+def choose_two_without_replacement(rng: np.random.Generator, n: int) -> np.ndarray:
     """Draw two distinct random integers from ``[0, n)`` without replacement.
 
     Parameters
     ----------
-    rng : numpy.random.Generator
+    rng
         Random number generator to draw from.
-    n : int
+    n
         Number of possible values to choose from; values are drawn from
         ``[0, n)``.
 
@@ -149,14 +155,14 @@ def _lts_single_sample(X, y, sample_size, max_iterations, rng, eps=1e-12):
 
 
 def lts_linear_regression(
-    x,
-    y,
-    samples=20,
-    relative_sample_size=0.85,
-    max_iterations=20,
-    eps=1e-12,
-    rng=FIT_RNG,
-):
+    x: np.ndarray,
+    y: np.ndarray,
+    samples: int = 20,
+    relative_sample_size: float = 0.85,
+    max_iterations: int = 20,
+    eps: float = 1e-12,
+    rng: np.random.Generator = FIT_RNG,
+) -> tuple[np.ndarray, float]:
     """
     Perform a Least Trimmed Squares regression.
 
@@ -171,22 +177,22 @@ def lts_linear_regression(
 
     Parameters
     ----------
-    x: np.array
+    x
         x values for the linear regression
-    y: np.array
+    y
         y values for the linear regression
-    samples: int
+    samples
         How many initial samples to generate.
         For each sample, the C-step optimization is performed and the result
         with the lowest sum of squares is returned.
-    relative_sample_size: float
+    relative_sample_size
         Portion of points to be used for the fit, should be > 0.5
-    max_iterations: int
+    max_iterations
         maximum number of C-Steps performed for each sample.
         The fit should converge much faster (normally after < 10 iterations)
-    eps: float
+    eps
         differences in residual sum of squares at which the iteration will be stopped
-    rng: numpy.random.Generator
+    rng
         Random generator for drawing fit samples
 
     Returns

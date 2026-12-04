@@ -3,6 +3,7 @@ Perform statistics calculation from pixel-wise image data
 """
 
 import pathlib
+from typing import override
 
 import numpy as np
 from astropy.table import vstack
@@ -116,7 +117,8 @@ class PixelStatisticsCalculatorTool(Tool):
         TableLoader,
     ] + classes_with_traits(PixelStatisticsCalculator)
 
-    def setup(self):
+    @override
+    def setup(self) -> None:
         if self.output_path is None:
             self.log.critical(
                 "Setting output_path is required (via -o, --output or a config file)."
@@ -168,7 +170,7 @@ class PixelStatisticsCalculatorTool(Tool):
             parent=self, subarray=self.subarray
         )
 
-    def start(self):
+    def start(self) -> None:
         """Iterate over all telescopes, process their statistics, and save the results."""
         # Track the last used table group and name for the summary log statement
         output_table_name = ""
@@ -344,7 +346,8 @@ class PixelStatisticsCalculatorTool(Tool):
         combined_stats.sort(["time_start"])
         return combined_stats
 
-    def finish(self):
+    @override
+    def finish(self) -> None:
         self.log.info("Tool is shutting down")
 
 

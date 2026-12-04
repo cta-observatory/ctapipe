@@ -7,6 +7,9 @@ Hillas-style moment-based shower image parametrization.
 import astropy.units as u
 import numpy as np
 from astropy.coordinates import Angle
+from numpy.typing import ArrayLike
+
+from ctapipe.instrument.camera.geometry import CameraGeometry
 
 from ..containers import HillasParametersContainer
 
@@ -16,22 +19,29 @@ HILLAS_ATOL = np.finfo(np.float64).eps
 __all__ = ["hillas_parameters", "HillasParameterizationError"]
 
 
-def camera_to_shower_coordinates(x, y, cog_x, cog_y, psi):
+def camera_to_shower_coordinates(
+    x: u.Quantity, y: u.Quantity, cog_x: u.Quantity, cog_y: u.Quantity, psi: Angle
+) -> tuple[u.Quantity, u.Quantity]:
     """
-    Return longitudinal and transverse coordinates for x and y
-    for a given set of hillas parameters
+    Transform camera positions into longitudinal and transverse coordinates.
+
+    The axes are defined by the supplied Hillas parameters.
 
     Parameters
     ----------
-    x: u.Quantity[length]
+    x
         x coordinate in camera coordinates
-    y: u.Quantity[length]
+        Use units of length.
+    y
         y coordinate in camera coordinates
-    cog_x: u.Quantity[length]
+        Use units of length.
+    cog_x
         x coordinate of center of gravity
-    cog_y: u.Quantity[length]
+        Use units of length.
+    cog_y
         y coordinate of center of gravity
-    psi: Angle
+        Use units of length.
+    psi
         orientation angle
 
     Returns
@@ -54,10 +64,18 @@ def camera_to_shower_coordinates(x, y, cog_x, cog_y, psi):
 
 
 class HillasParameterizationError(RuntimeError):
+    """Raised when Hillas moments cannot be computed for a camera image.
+
+    This can occur when the total image charge is zero or when the
+    covariance calculation fails.
+    """
+
     pass
 
 
-def hillas_parameters(geom, image):
+def hillas_parameters(
+    geom: CameraGeometry, image: ArrayLike
+) -> HillasParametersContainer:
     """
     Compute Hillas parameters for a given shower image.
 
@@ -75,11 +93,11 @@ def hillas_parameters(geom, image):
 
     Parameters
     ----------
-    geom : ctapipe.instrument.CameraGeometry
+    geom
         Camera geometry transformed to
         `~ctapipe.coordinates.TelescopeFrame`. The pixel coordinates must have
         angular units. The cleaning mask should be applied to improve performance.
-    image : array_like
+    image
         Charge in each pixel, the cleaning mask should already be applied to
         improve performance.
 
@@ -90,10 +108,8 @@ def hillas_parameters(geom, image):
 
     Raises
     ------
-    HillasParameterizationError:
-        If the sum of image is equal to 0.0.
-    HillasParameterizationError:
-        If at least one element of image is negative.
+    HillasParameterizationError
+        If the image sums to zero or contains a negative value.
     ValueError
         If the geometry does not use angular pixel coordinates or if the shape of
         image and the number of pixels in geom do not match.

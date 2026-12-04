@@ -1,13 +1,25 @@
+"""Define the interface for event reconstruction and its telescope quality cuts.
+
+Reconstructors operate on events with DL1 parameters and store results
+in DL2 containers. The module also provides a common base for Hillas-based
+geometry reconstruction and a loader for serialized reconstructors.
+"""
+
 import warnings
 import weakref
 import zipfile
 from abc import abstractmethod
 from enum import Flag, auto
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Self
 
 import astropy.units as u
 import joblib
 import numpy as np
 from astropy.coordinates import AltAz, SkyCoord
+
+from ctapipe.atmosphere import AtmosphereDensityProfile
+from ctapipe.core.component import Component
 
 from ..containers import (
     SubarrayDL2Container,
@@ -20,6 +32,10 @@ from ..core import Provenance, QualityQuery, TelescopeComponent
 from ..core.traits import Int, List
 from ..io.models import BagItReader
 from ..utils.deprecation import CTAPipeDeprecationWarning
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 __all__ = [
     "Reconstructor",
@@ -64,8 +80,10 @@ class InvalidWidthException(Exception):
 
 
 class StereoQualityQuery(QualityQuery):
-    """Quality criteria for dl1 parameters checked for telescope events to enter
-    into stereo reconstruction"""
+    """Select telescope events that pass the stereo reconstruction cuts.
+
+    The cuts are evaluated on DL1 image parameters.
+    """
 
     quality_criteria = List(
         default_value=[
@@ -79,8 +97,22 @@ class StereoQualityQuery(QualityQuery):
 
 class Reconstructor(TelescopeComponent):
     """
-    This is the base class from which all reconstruction
-    algorithms should inherit from
+    Define the common interface for event reconstructors.
+
+    Subclasses process events with DL1 parameters and store reconstruction
+    results in their DL2 containers. Algorithms that need an atmospheric
+    profile indicate this through ``needs_atmosphere_profile``.
+
+    Parameters
+    ----------
+    subarray
+        Subarray supplying instrument information and telescope-dependent settings to
+        the reconstruction algorithm.
+    atmosphere_profile
+        Atmospheric density profile for algorithms that use it to convert between
+        altitude and slant depth.
+    **kwargs
+        Component configuration and trait values forwarded to the telescope component.
     """
 
     #: ctapipe_reco entry points may provide Reconstructor implementations
@@ -92,7 +124,12 @@ class Reconstructor(TelescopeComponent):
         help="Number of threads to use for the reconstruction if supported by the reconstructor.",
     ).tag(config=True)
 
-    def __init__(self, subarray, atmosphere_profile=None, **kwargs):
+    def __init__(
+        self,
+        subarray: "SubarrayDescription",
+        atmosphere_profile: AtmosphereDensityProfile | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(subarray=subarray, **kwargs)
         self.quality_query = StereoQualityQuery(parent=self)
         self.atmosphere_profile = atmosphere_profile
@@ -116,7 +153,7 @@ class Reconstructor(TelescopeComponent):
         """Whether this reconstructor requires ``atmosphere_profile``."""
 
     @abstractmethod
-    def __call__(self, event: SubarrayEventContainer):
+    def __call__(self, event: SubarrayEventContainer) -> None:
         """
         Perform stereo reconstruction on event.
 
@@ -125,29 +162,36 @@ class Reconstructor(TelescopeComponent):
 
         Parameters
         ----------
-        event : `ctapipe.containers.SubarrayEventContainer`
+        event
             The event, needs to have dl1 parameters.
             Will be filled with the corresponding dl2 containers,
             reconstructed stereo geometry and telescope-wise impact position.
         """
 
     @classmethod
-    def read(cls, path, parent=None, subarray=None, **kwargs):
+    def read(
+        cls,
+        path: str | Path,
+        parent: "Component | Tool | None" = None,
+        subarray: "SubarrayDescription | None" = None,
+        **kwargs: Any,
+    ) -> Self:
         """Read a joblib-pickled reconstructor from ``path``
 
         Parameters
         ----------
-        path : str or pathlib.Path
+        path
             Path to a Reconstructor instance pickled using joblib
-        parent : None or Component or Tool
-            Attach a new parent to the loaded class, this will properly
-        subarray : SubarrayDescription
+        parent
+            Parent to attach to the loaded instance. When supplied, the instance
+            uses a child of the parent's logger.
+        subarray
             Attach a new subarray to the loaded reconstructor
             A warning will be raised if the telescope types of the
             subarray stored in the pickled class do not match with the
             provided subarray.
-
-        **kwargs are set on the loaded instance
+        **kwargs
+            Additional attributes to set on the loaded instance.
 
         Returns
         -------

@@ -1,16 +1,21 @@
 """
-Class and related functions to read DL1 (a,b) and/or DL2 (a) data
-from an HDF5 file produced with ctapipe-process.
+Read DL1 and DL2 tables written by ctapipe-process.
+
+Supports DL1a, DL1b, and DL2a data in HDF5 files.
 """
 
 import warnings
 from collections import defaultdict, namedtuple
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import tables
 from astropy.table import Table, hstack, vstack
 from astropy.utils.decorators import lazyproperty
+
+from ctapipe.instrument.telescope import TelescopeDescription
 
 from ..core import Component, Provenance, traits
 from ..exceptions import InputMissing
@@ -39,7 +44,7 @@ from .hdf5dataformat import (
     SIMULATION_TELESCOPE_CONFIG_GROUP,
 )
 
-__all__ = ["TableLoader"]
+__all__ = ["ChunkIterator", "TableLoader"]
 
 
 SUBARRAY_EVENT_KEYS = ["obs_id", "event_id"]
@@ -54,30 +59,34 @@ class IndexNotMatching(UserWarning):
 
 
 class ChunkIterator:
-    """An iterator that calls a function on advancemnt
+    """
+    Load chunks on demand by calling a function with each chunk's bounds.
 
     Parameters
     ----------
-    func : Callable
-        Signature must be ``function(*args, start=start, stop=stop, **kwargs)``
-        Where start and stop are the first and last (noninclusive) indices of
-        a chunk.
-    n_total : int
-        Total number of elements
-    chunk_size : size of one chunk, last chunk will have size <= chunk_size
-
-    *args and **kwargs will be passed to `func`
-
+    func
+        Called as ``func(*args, start=start, stop=stop, **kwargs)``.
+        The start index is inclusive and the stop index is exclusive.
+    n_total
+        Total number of elements.
+    chunk_size
+        Number of elements per chunk. The last chunk may be smaller.
+    args
+        Positional arguments forwarded to ``func``.
+    kwargs
+        Keyword arguments forwarded to ``func``. The optional ``start`` and
+        ``stop`` entries delimit the full range to iterate over. The iterator
+        passes the bounds for the current chunk to ``func``.
     """
 
     def __init__(
         self,
-        func,
-        n_total,
-        chunk_size,
-        args,
-        kwargs,
-    ):
+        func: Callable[..., Any],
+        n_total: int,
+        chunk_size: int,
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+    ) -> None:
         self.func = func
         self.n_total = n_total
         self.chunk_size = chunk_size
@@ -121,8 +130,7 @@ class ChunkIterator:
 
 def _empty_telescope_events_table():
     """
-    Create a new astropy table with correct column names and dtypes
-    for telescope event based data.
+    Create an empty table with the schema for telescope events.
     """
     return Table(names=TELESCOPE_EVENT_KEYS, dtype=[np.uint64, np.uint64, np.uint16])
 
@@ -188,6 +196,16 @@ class TableLoader(Component):
       different shapes for each of the telescope types as tables do not support
       variable length columns.
 
+    Parameters
+    ----------
+    input_url
+        Path to the ctapipe event file. Supply this or an open file handle, or configure
+        ``input_url``.
+    h5file
+        Already open event file. The caller retains responsibility for closing it.
+    **kwargs
+        Component configuration and trait values selecting the data products to load.
+
     Attributes
     ----------
     subarray : `~ctapipe.instrument.SubarrayDescription`
@@ -249,7 +267,12 @@ class TableLoader(Component):
         ),
     ).tag(config=True)
 
-    def __init__(self, input_url=None, h5file=None, **kwargs):
+    def __init__(
+        self,
+        input_url: str | Path | None = None,
+        h5file: tables.File | None = None,
+        **kwargs: Any,
+    ) -> None:
         from ..monitoring.interpolation import PointingInterpolator
 
         self._should_close = False
@@ -282,7 +305,7 @@ class TableLoader(Component):
             parent=self,
         )
 
-    def close(self):
+    def close(self) -> None:
         """Close the underlying hdf5 file"""
         if self._should_close:
             self.h5file.close()
@@ -389,7 +412,7 @@ class TableLoader(Component):
             return True
         return False
 
-    def read_simulation_configuration(self):
+    def read_simulation_configuration(self) -> Table:
         """
         Read the simulation configuration table
         """
@@ -408,19 +431,19 @@ class TableLoader(Component):
 
         return tables_by_id
 
-    def read_shower_distribution(self):
+    def read_shower_distribution(self) -> Table:
         """
         Read the simulated shower distribution histograms
         """
         return read_table(self.h5file, SHOWER_DISTRIBUTION_TABLE)
 
-    def read_observation_information(self):
+    def read_observation_information(self) -> Table:
         """
         Read the observation information
         """
         return read_table(self.h5file, OBSERVATION_BLOCK_TABLE)
 
-    def read_scheduling_blocks(self):
+    def read_scheduling_blocks(self) -> Table:
         """
         Read the scheduling information
         """
@@ -443,28 +466,32 @@ class TableLoader(Component):
 
     def read_subarray_events(
         self,
-        start=None,
-        stop=None,
-        dl2=None,
-        simulated=None,
-        observation_info=None,
-        keep_order=True,
-    ):
+        start: int | None = None,
+        stop: int | None = None,
+        dl2: bool | None = None,
+        simulated: bool | None = None,
+        observation_info: bool | None = None,
+        keep_order: bool = True,
+    ) -> Table:
         """Read subarray-based event information.
 
         Parameters
         ----------
-
-        dl2: bool
+        start
+            First row of the subarray trigger table to read, inclusive. None
+            starts at the beginning.
+        stop
+            End row of the subarray trigger table, exclusive. None reads through
+            the end of the table.
+        dl2
             load available dl2 stereo parameters
-        simulated: bool
+        simulated
             load simulated shower information
-        observation_info: bool
+        observation_info
             join observation information to each event
-        start: int
-            First *subarray* event to read
-        stop: int
-            Last *subarray* event (non-inclusive)
+        keep_order
+            Restore the subarray trigger table's row order after joining data
+            from other tables.
 
         Returns
         -------
@@ -517,14 +544,22 @@ class TableLoader(Component):
             self._sort_to_original_order(table)
         return table
 
-    def read_subarray_events_chunked(self, chunk_size, *args, **kwargs):
+    def read_subarray_events_chunked(
+        self, chunk_size: int, *args: Any, **kwargs: Any
+    ) -> ChunkIterator:
         """
         Iterate over chunks of subarray events.
 
         Parameters
         ----------
-        chunk_size: int
+        chunk_size
             Number of subarray events to load per chunk
+        *args
+            Positional arguments forwarded to `read_subarray_events`. Leave this
+            empty because the iterator passes the chunk bounds by keyword.
+        **kwargs
+            Options for `read_subarray_events`. Use ``start`` and ``stop`` to restrict
+            the full range to iterate over.
         """
         return ChunkIterator(
             self.read_subarray_events,
@@ -555,30 +590,30 @@ class TableLoader(Component):
 
         Parameters
         ----------
-        tel_id: int
+        tel_id : int
             Telescope identification number.
-        start: int
-            First *subarray* event to read
-        stop: int
-            Last *subarray* event (non-inclusive)
-        dl1_images: bool
+        dl1_images : bool
             load extracted images
-        dl1_parameters: bool
+        dl1_parameters : bool
             load reconstructed image parameters
-        dl1_muons: bool
+        dl1_muons : bool
             load muon ring parameters
-        dl2: bool
+        dl2 : bool
             load available dl2 stereo parameters
-        simulated: bool
+        simulated : bool
             load simulated shower information
-        true_images: bool
+        true_images : bool
             load simulated shower images
-        true_parameters: bool
+        true_parameters : bool
             load image parameters obtained from true images
-        instrument: bool
+        instrument : bool
             join subarray instrument information to each event
-        pointing: bool
+        pointing : bool
             join pointing information to each event
+        start : int
+            First *subarray* event to read
+        stop : int
+            Last *subarray* event (non-inclusive)
 
         Returns
         -------
@@ -772,20 +807,20 @@ class TableLoader(Component):
 
     def read_telescope_events(
         self,
-        telescopes=None,
-        start=None,
-        stop=None,
-        dl1_images=None,
-        dl1_parameters=None,
-        dl1_muons=None,
-        dl2=None,
-        simulated=None,
-        true_images=None,
-        true_parameters=None,
-        instrument=None,
-        observation_info=None,
-        pointing=None,
-    ):
+        telescopes: list[int | str | TelescopeDescription] | None = None,
+        start: int | None = None,
+        stop: int | None = None,
+        dl1_images: bool | None = None,
+        dl1_parameters: bool | None = None,
+        dl1_muons: bool | None = None,
+        dl2: bool | None = None,
+        simulated: bool | None = None,
+        true_images: bool | None = None,
+        true_parameters: bool | None = None,
+        instrument: bool | None = None,
+        observation_info: bool | None = None,
+        pointing: bool | None = None,
+    ) -> Table:
         """
         Read telescope-based event information.
 
@@ -800,32 +835,32 @@ class TableLoader(Component):
 
         Parameters
         ----------
-        telescopes: Optional[List[Union[int, str, TelescopeDescription]]]
+        telescopes
             A list containing any combination of telescope IDs and/or
             telescope descriptions. If None, all available telescopes are read.
-        start: int
+        start
             First *subarray* event to read
-        stop: int
+        stop
             Last *subarray* event (non-inclusive)
-        dl1_images: bool
+        dl1_images
             load extracted images
-        dl1_parameters: bool
+        dl1_parameters
             load reconstructed image parameters
-        dl1_muons: bool
+        dl1_muons
             load muon ring parameters
-        dl2: bool
+        dl2
             load available dl2 stereo parameters
-        simulated: bool
+        simulated
             load simulated shower information
-        true_images: bool
+        true_images
             load simulated shower images
-        true_parameters: bool
+        true_parameters
             load image parameters obtained from true images
-        instrument: bool
+        instrument
             join subarray instrument information to each event
-        observation_info: bool
+        observation_info
             join observation information to each event
-        pointing: bool
+        pointing
             join pointing information to each event
 
         Returns
@@ -893,18 +928,22 @@ class TableLoader(Component):
 
         return table
 
-    def read_telescope_events_chunked(self, chunk_size, *args, **kwargs):
+    def read_telescope_events_chunked(
+        self, chunk_size: int, *args: Any, **kwargs: Any
+    ) -> ChunkIterator:
         """
         Iterate over chunks of telescope events.
 
         Parameters
         ----------
-        chunk_size: int
+        chunk_size
             Number of subarray events to load per chunk.
             The telescope tables might be larger or smaller than chunk_size
             depending on the selected telescopes.
-
-        **kwargs are passed to `read_telescope_events`
+        *args
+            Positional arguments forwarded to `read_telescope_events`.
+        **kwargs
+            Keyword arguments forwarded to `read_telescope_events`.
         """
         return ChunkIterator(
             self.read_telescope_events,
@@ -917,8 +956,10 @@ class TableLoader(Component):
     @lazyproperty
     def _n_telescope_events(self):
         """
-        Number of telescope events in the file for each telescope previous
-        to the nth subarray event.
+        Count earlier telescope events separately for each telescope.
+
+        Row n records the per-telescope counts before subarray event n. Counts are
+        derived from the trigger table.
         """
         # we need to load the trigger table until "stop" to
         # know which telescopes participated in which events
@@ -942,52 +983,59 @@ class TableLoader(Component):
     @lazyproperty
     def _n_total_telescope_events(self):
         """
-        Number of telescope events in the file for each telescope previous
-        to the nth subarray event.
+        Count all telescope events before each subarray event.
+
+        Sum the per-telescope counts for each row of the trigger table.
         """
         return self._n_telescope_events.sum(axis=1)
 
     def read_telescope_events_by_type(
         self,
-        telescopes=None,
-        start=None,
-        stop=None,
-        dl1_images=None,
-        dl1_parameters=None,
-        dl1_muons=None,
-        dl2=None,
-        simulated=None,
-        true_images=None,
-        true_parameters=None,
-        instrument=None,
-        observation_info=None,
-        pointing=None,
+        telescopes: list[int | str | TelescopeDescription] | None = None,
+        start: int | None = None,
+        stop: int | None = None,
+        dl1_images: bool | None = None,
+        dl1_parameters: bool | None = None,
+        dl1_muons: bool | None = None,
+        dl2: bool | None = None,
+        simulated: bool | None = None,
+        true_images: bool | None = None,
+        true_parameters: bool | None = None,
+        instrument: bool | None = None,
+        observation_info: bool | None = None,
+        pointing: bool | None = None,
     ) -> dict[str, Table]:
         """Read subarray-based event information.
 
         Parameters
         ----------
-        telescopes: List[Union[int, str, TelescopeDescription]]
+        telescopes
             Any list containing a combination of telescope IDs or telescope_descriptions.
-        dl1_images: bool
+        start
+            First subarray event row to include, in trigger table order. None
+            starts at the beginning.
+        stop
+            Subarray event row at which to stop, exclusive. None reads through
+            the end of the trigger table.
+        dl1_images
             load extracted images
-        dl1_parameters: bool
+        dl1_parameters
             load reconstructed image parameters
-        dl1_muons: bool
+        dl1_muons
             load muon ring parameters
-        dl2: bool
+        dl2
             load available dl2 stereo parameters
-        simulated: bool
+        simulated
             load simulated shower information
-        true_images: bool
+        true_images
             load simulated shower images
-        true_parameters: bool
+        true_parameters
             load image parameters obtained from true images
-        instrument: bool
+        instrument
             join subarray instrument information to each event
-        observation_info: bool
+        observation_info
             join observation information to each event
-        pointing: bool
+        pointing
             join pointing information to each event
 
         Returns
@@ -1068,18 +1116,22 @@ class TableLoader(Component):
 
         return by_type
 
-    def read_telescope_events_by_type_chunked(self, chunk_size, *args, **kwargs):
+    def read_telescope_events_by_type_chunked(
+        self, chunk_size: int, *args: Any, **kwargs: Any
+    ) -> ChunkIterator:
         """
         Iterate over chunks of telescope events as dicts of telescope type to tables.
 
         Parameters
         ----------
-        chunk_size: int
+        chunk_size
             Number of subarray events to load per chunk.
             The telescope tables might be larger or smaller than chunk_size
             depending on the selected telescopes.
-
-        **kwargs are passed to `read_telescope_events`
+        *args
+            Positional arguments forwarded to `read_telescope_events_by_type`.
+        **kwargs
+            Keyword arguments forwarded to `read_telescope_events_by_type`.
         """
         return ChunkIterator(
             self.read_telescope_events_by_type,
@@ -1091,45 +1143,51 @@ class TableLoader(Component):
 
     def read_telescope_events_by_id(
         self,
-        telescopes=None,
-        start=None,
-        stop=None,
-        dl1_images=None,
-        dl1_parameters=None,
-        dl1_muons=None,
-        dl2=None,
-        simulated=None,
-        true_images=None,
-        true_parameters=None,
-        instrument=None,
-        observation_info=None,
-        pointing=None,
+        telescopes: list[int | str | TelescopeDescription] | None = None,
+        start: int | None = None,
+        stop: int | None = None,
+        dl1_images: bool | None = None,
+        dl1_parameters: bool | None = None,
+        dl1_muons: bool | None = None,
+        dl2: bool | None = None,
+        simulated: bool | None = None,
+        true_images: bool | None = None,
+        true_parameters: bool | None = None,
+        instrument: bool | None = None,
+        observation_info: bool | None = None,
+        pointing: bool | None = None,
     ) -> dict[int, Table]:
         """Read subarray-based event information.
 
         Parameters
         ----------
-        telescopes: List[Union[int, str, TelescopeDescription]]
+        telescopes
             Any list containing a combination of telescope IDs or telescope_descriptions.
-        dl1_images: bool
+        start
+            First subarray event row to include, in trigger table order. None
+            starts at the beginning.
+        stop
+            Subarray event row at which to stop, exclusive. None reads through
+            the end of the trigger table.
+        dl1_images
             load extracted images
-        dl1_parameters: bool
+        dl1_parameters
             load reconstructed image parameters
-        dl1_muons: bool
+        dl1_muons
             load muon ring parameters
-        dl2: bool
+        dl2
             load available dl2 stereo parameters
-        simulated: bool
+        simulated
             load simulated shower information
-        true_images: bool
+        true_images
             load simulated shower images
-        true_parameters: bool
+        true_parameters
             load image parameters obtained from true images
-        instrument: bool
+        instrument
             join subarray instrument information to each event
-        observation_info: bool
+        observation_info
             join observation information to each event
-        pointing: bool
+        pointing
             join pointing information to each event
 
         Returns
@@ -1208,18 +1266,22 @@ class TableLoader(Component):
 
         return by_id
 
-    def read_telescope_events_by_id_chunked(self, chunk_size, *args, **kwargs):
+    def read_telescope_events_by_id_chunked(
+        self, chunk_size: int, *args: Any, **kwargs: Any
+    ) -> ChunkIterator:
         """
         Iterate over chunks of telescope events and return a dict of one table per telescope id.
 
         Parameters
         ----------
-        chunk_size: int
+        chunk_size
             Number of subarray events to load per chunk.
             The telescope tables might be larger or smaller than chunk_size
             depending on the selected telescopes.
-
-        *args, **kwargs are passed to `read_telescope_events_by_id`
+        *args
+            Positional arguments forwarded to `read_telescope_events_by_id`.
+        **kwargs
+            Keyword arguments forwarded to `read_telescope_events_by_id`.
         """
         return ChunkIterator(
             self.read_telescope_events_by_id,

@@ -2,6 +2,8 @@
 High level muon analysis  (MuonProcessor Component)
 """
 
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
 from ctapipe.containers import (
@@ -24,6 +26,9 @@ from .features import (
 from .intensity_fitter import MuonIntensityFitter
 from .ring_fitter import MuonRingFitter
 
+if TYPE_CHECKING:
+    from ctapipe.instrument.subarray import SubarrayDescription
+
 INVALID = MuonContainer()
 INVALID_PARAMETERS = MuonParametersContainer()
 
@@ -32,8 +37,7 @@ __all__ = ["MuonProcessor"]
 
 class ImageParameterQuery(QualityQuery):
     """
-    For configuring quality checks performed on image parameters
-    before rings are fitted.
+    Configure image quality cuts for muon ring fitting.
     """
 
     quality_criteria = List(
@@ -56,8 +60,7 @@ class ImageParameterQuery(QualityQuery):
 
 class RingQuery(QualityQuery):
     """
-    For configuring quality checks performed on the extracted rings before
-    computing efficiency parameters.
+    Configure ring quality cuts for efficiency calculations.
     """
 
     quality_criteria = List(
@@ -86,6 +89,16 @@ class MuonProcessor(TelescopeComponent):
 
     Relies on image parameters for quality query, thus should be run after
     the ImageProcessor.
+
+    Parameters
+    ----------
+    subarray
+        Subarray supplying the camera geometries and field-of-view radii used for muon
+        ring selection and fitting.
+    **kwargs
+        Component configuration and trait values. Pass ``config`` or ``parent`` to
+        supply the configuration. For example, set ``ring_integration_width`` to control
+        the width of the pixel selection around the fitted ring.
     """
 
     completeness_threshold = FloatTelescopeParameter(
@@ -117,7 +130,7 @@ class MuonProcessor(TelescopeComponent):
         ),
     ).tag(config=True)
 
-    def __init__(self, subarray, **kwargs):
+    def __init__(self, subarray: "SubarrayDescription", **kwargs: Any) -> None:
         super().__init__(subarray, **kwargs)
         self.dl1_query = ImageParameterQuery(parent=self)
         self.ring_query = RingQuery(parent=self)
@@ -135,9 +148,15 @@ class MuonProcessor(TelescopeComponent):
 
         self.intensity_fitter = MuonIntensityFitter(subarray=subarray, parent=self)
 
-    def __call__(self, event: SubarrayEventContainer):
+    def __call__(self, event: SubarrayEventContainer) -> None:
         """
         Process all telescope events of the given subarray event.
+
+        Parameters
+        ----------
+        event
+            Event with cleaned DL1 images and image parameters. The processor writes the
+            muon results into the telescope events.
         """
         for tel_event in event.tel.values():
             self._process_telescope_event(tel_event)
@@ -234,13 +253,13 @@ class MuonProcessor(TelescopeComponent):
 
         Parameters
         ----------
-        tel_id: int
+        tel_id : int
             Telescope ID of the instrument that has measured the image
-        image: np.ndarray
+        image : np.ndarray
             Image to process
-        clean_mask: np.ndarray[bool]
+        clean_mask : np.ndarray[bool]
             DL1 Image cleaning mask
-        ring: MuonRingContainer
+        ring : MuonRingContainer
             Collection of the fitted rings parameters
 
         Returns

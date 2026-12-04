@@ -2,6 +2,8 @@
 Expression Engine
 """
 
+import collections.abc as _abc
+
 import astropy.units as u  # for use in selection functions
 import numpy as np  # for use in selection functions
 
@@ -25,9 +27,15 @@ class ExpressionEngine:
     Additionally, astropy.units is exposed as ``u`` and numpy as ``np``.
 
     Basic mathematical functions are also exposed without the np prefix.
+
+    Parameters
+    ----------
+    expressions
+        Pairs of result names and Python expressions. Expressions are compiled in the
+        given order and evaluated against the provided locals.
     """
 
-    def __init__(self, expressions):
+    def __init__(self, expressions: _abc.Sequence[tuple[str, str]]) -> None:
         self.expressions = expressions
         self._compile()
 
@@ -42,7 +50,25 @@ class ExpressionEngine:
                     f"{type(err).__name__}: {err}"
                 ) from err
 
-    def __call__(self, locals):
+    def __call__(self, locals: _abc.Mapping[str, object]) -> _abc.Iterator[object]:
+        """
+        Evaluate the configured expressions in order.
+
+        Parameters
+        ----------
+        locals
+            Local names and values available to the expressions.
+
+        Yields
+        ------
+        object
+            Result of each expression in configuration order.
+
+        Raises
+        ------
+        ExpressionError
+            If an expression cannot be evaluated.
+        """
         for compiled, expression in zip(self.compiled, self.expressions):
             try:
                 yield eval(compiled, ALLOWED_GLOBALS, locals)

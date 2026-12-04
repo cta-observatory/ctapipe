@@ -4,8 +4,10 @@ Algorithms to select correct gain channel
 
 from abc import abstractmethod
 from enum import IntEnum
+from typing import override
 
 import numpy as np
+from numpy.typing import NDArray
 
 from ctapipe.core import Component, traits
 
@@ -31,13 +33,13 @@ class GainSelector(Component):
     Base class for algorithms that decide on the gain channel to use
     """
 
-    def __call__(self, waveforms):
+    def __call__(self, waveforms: np.ndarray) -> np.ndarray:
         """
         Reduce the waveform to a single gain channel
 
         Parameters
         ----------
-        waveforms : ndarray
+        waveforms
             Waveforms stored in a numpy array of shape
             (n_chan, n_pix, n_samples).
 
@@ -59,7 +61,7 @@ class GainSelector(Component):
         return self.select_channel(waveforms)
 
     @abstractmethod
-    def select_channel(self, waveforms):
+    def select_channel(self, waveforms: np.ndarray) -> np.ndarray:
         """
         Abstract method to be defined by a GainSelector subclass.
 
@@ -68,7 +70,7 @@ class GainSelector(Component):
 
         Parameters
         ----------
-        waveforms : ndarray
+        waveforms
             Waveforms stored in a numpy array of shape
             (n_chan, n_pix, n_samples).
 
@@ -90,7 +92,8 @@ class ManualGainSelector(GainSelector):
         ["HIGH", "LOW"], default_value="HIGH", help="Which gain channel to retain"
     ).tag(config=True)
 
-    def select_channel(self, waveforms):
+    @override
+    def select_channel(self, waveforms: np.ndarray) -> NDArray[np.integer]:
         n_pixels = waveforms.shape[1]
         return np.full(n_pixels, GainChannel[self.channel])
 
@@ -107,5 +110,6 @@ class ThresholdGainSelector(GainSelector):
         "channel for that pixel.",
     ).tag(config=True)
 
-    def select_channel(self, waveforms):
+    @override
+    def select_channel(self, waveforms: np.ndarray) -> NDArray[np.integer]:
         return (waveforms[0] > self.threshold).any(axis=1).astype(np.int8)
