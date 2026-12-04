@@ -1,5 +1,4 @@
 import enum
-import uuid
 import warnings
 from contextlib import ExitStack
 from pathlib import Path
@@ -9,6 +8,8 @@ import tables
 from astropy import units as u
 from astropy.coordinates import Angle
 from astropy.time import Time
+from ctao_datamodel.compat import uuid7
+from ctao_datamodel.models.dataproducts.reference import PRODUCT_MODEL_VERSION
 from traitlets import Instance
 
 from ..containers import EventType
@@ -50,6 +51,7 @@ from .hdf5dataformat import (
     DL2_SUBARRAY_GROUP,
     DL2_SUBARRAY_INTER_CALIBRATION_GROUP,
     DL2_SUBARRAY_PARTICLETYPE_GROUP,
+    DL2_TEL_DISP_GROUP,
     DL2_TEL_ENERGY_GROUP,
     DL2_TEL_GEOMETRY_GROUP,
     DL2_TEL_GROUP,
@@ -334,7 +336,7 @@ class HDF5Merger(Component):
 
     def _update_meta(self):
         """Update and write product metadata after merging an input file."""
-        self.meta.instance.id = uuid.uuid4()
+        self.meta.instance.id = uuid7()
         self.meta.creation_time = Time.now()
 
         self._update_product_type()
@@ -347,9 +349,15 @@ class HDF5Merger(Component):
         if len(self._merged_obs_ids) > 1:
             self.meta.instance.obs_id = None
 
-        metadata.write_product_metadata_hdf5(self.meta, self.h5file, remove_legacy=True)
-
+        self._write_meta(remove_legacy=True)
         self.h5file.flush()
+
+    def _write_meta(self, *, remove_legacy: bool = False) -> None:
+        """Write the merged product using the current CTAO metadata schema."""
+        self.meta.ctao_metadata_version = PRODUCT_MODEL_VERSION
+        metadata.write_product_metadata_hdf5(
+            self.meta, self.h5file, remove_legacy=remove_legacy
+        )
 
     def _update_product_type(self):
         """Adapt product division and type for monitoring-only output."""
@@ -431,6 +439,11 @@ class HDF5Merger(Component):
             )
             if has_subarray_data or has_telescope_data:
                 sublevel |= flag
+
+        if DL2_TEL_DISP_GROUP in self.h5file.root:
+            disp_tables = self.h5file.walk_nodes(DL2_TEL_DISP_GROUP, classname="Table")
+            if next(disp_tables, None) is not None:
+                sublevel |= dp.ProcessingSublevel.DISP
 
         self.meta.instance.sublevel_id = sublevel or None
 

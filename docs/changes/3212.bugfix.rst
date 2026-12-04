@@ -1,0 +1,3 @@
+Fix reading CTAO and legacy reference metadata from ECSV files without an
+``.ecsv`` extension. Write the current CTAO metadata version marker when
+``ctapipe-merge`` migrates older metadata.

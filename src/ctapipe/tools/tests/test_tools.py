@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 
+import ctao_datamodel as dm
 import pytest
 from ctao_datamodel.models import dataproducts as dp
 from ctao_datamodel.models.common import SiteID
@@ -166,18 +167,23 @@ def test_dump_instrument(tmp_path, monkeypatch):
         raises=True,
     )
     assert ret == 0
-    assert (tmp_path / "instrument/instrument.meta.json").exists()
-    assert (tmp_path / "instrument/array-element-ids.json").exists()
-    assert (tmp_path / "instrument/subarray-ids.json").exists()
     assert (tmp_path / "instrument/positions").exists()
 
     instrument_dir = tmp_path / "instrument"
-    metadata_dicts = [
-        json.loads((instrument_dir / "instrument.meta.json").read_text()),
-        json.loads((instrument_dir / "array-element-ids.json").read_text())["metadata"],
-        json.loads((instrument_dir / "subarray-ids.json").read_text())["metadata"],
+    json_paths = [
+        instrument_dir / "instrument.meta.json",
+        instrument_dir / "array-element-ids.json",
+        instrument_dir / "subarray-ids.json",
     ]
-    products = [metadata.metadata_to_product(value) for value in metadata_dicts]
+    products = []
+    for path in json_paths:
+        json_data = json.loads(path.read_text())
+        product = metadata.read_ctao_metadata(path)
+        assert json_data.get("metadata", json_data) == product.model_dump(
+            mode="json", exclude_none=True
+        )
+        products.append(product)
+
     positions_path = next((instrument_dir / "positions").glob("*.ecsv"))
     products.append(metadata.read_ctao_metadata(positions_path))
 
@@ -219,14 +225,27 @@ def test_dump_instrument(tmp_path, monkeypatch):
     assert optics == subarray.tel[1].optics
 
     with monkeypatch.context() as m:
-        m.setenv("CTAPIPE_SVC_PATH", str(tmp_path / "instrument"))
+        m.setenv("CTAPIPE_SVC_PATH", str(instrument_dir))
+        expected_subarray = SubarrayDescription.from_hdf(tmp_path / "subarray.h5")
         roundtrip_sub = SubarrayDescription.from_service_data(1)
-
-        hdf_sub = SubarrayDescription.from_hdf(tmp_path / "subarray.h5")
-        assert hdf_sub.subarray_id is None
+        assert expected_subarray.subarray_id is None
         assert roundtrip_sub.subarray_id == 1
-        hdf_sub.subarray_id = 1
-        assert roundtrip_sub == hdf_sub
+        expected_subarray.subarray_id = 1
+        assert roundtrip_sub == expected_subarray
+
+        # Older dumps used flattened product metadata in all three JSON files.
+        for path in json_paths:
+            json_data = json.loads(path.read_text())
+            product = metadata.read_ctao_metadata(path)
+            flattened = dm.flatten_model_instance(product)
+            flattened[metadata.CTAO_METADATA_VERSION_KEY] = "2.1.0"
+            if "metadata" in json_data:
+                json_data["metadata"] = flattened
+            else:
+                json_data = flattened
+            path.write_text(json.dumps(json_data))
+
+        assert SubarrayDescription.from_service_data(1) == expected_subarray
 
     ret = run_tool(DumpInstrumentTool(), ["--help-all"], cwd=tmp_path, raises=True)
     assert ret == 0

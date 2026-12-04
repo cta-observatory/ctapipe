@@ -10,7 +10,6 @@ import logging
 import os
 import platform
 import sys
-import uuid
 import warnings
 from collections import UserList
 from contextlib import contextmanager
@@ -25,6 +24,7 @@ from types import ModuleType
 import astropy.units as u
 import psutil
 from astropy.time import Time
+from ctao_datamodel.compat import uuid7
 from pydantic import BaseModel
 
 from ..version import __version__
@@ -168,7 +168,7 @@ class _ActivityProvenance:
     def __init__(self, activity_name=sys.executable):
         self._prov = {
             "activity_name": activity_name,
-            "activity_uuid": str(uuid.uuid4()),
+            "activity_uuid": str(uuid7()),
             "status": "running",
             "start": {},
             "stop": {},

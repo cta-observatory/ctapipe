@@ -12,6 +12,7 @@ from astropy.table import vstack
 from astropy.utils.diff import report_diff_values
 from ctao_datamodel.models import dataproducts as dp
 from ctao_datamodel.models.common import SiteID
+from ctao_datamodel.models.dataproducts.reference import PRODUCT_MODEL_VERSION
 
 from ctapipe.core import ToolConfigurationError, run_tool
 from ctapipe.io import DataWriter, EventSource, TableLoader
@@ -49,13 +50,31 @@ def run_stage1(input_path, cwd, output_path=None):
 def test_simple(tmp_path, dl1_file, dl1_proton_file):
     from ctapipe.tools.merge import MergeTool
 
+    input_file = tmp_path / "metadata-v210.dl1.h5"
     output = tmp_path / "merged_simple.dl1.h5"
+    # Use an older metadata version to check that the merge updates it.
+    shutil.copy2(dl1_file, input_file)
+    with tables.open_file(input_file, mode="r+") as h5file:
+        h5file.root._v_attrs[meta.CTAO_METADATA_VERSION_KEY] = "2.1.0"
+
     run_tool(
         MergeTool(),
-        argv=[str(dl1_file), str(dl1_proton_file), f"--output={output}", "--overwrite"],
+        argv=[
+            str(input_file),
+            str(dl1_proton_file),
+            f"--output={output}",
+            "--overwrite",
+        ],
         cwd=tmp_path,
         raises=True,
     )
+
+    source = meta.read_ctao_metadata(input_file)
+    merged = meta.read_ctao_metadata(output)
+    assert merged.ctao_metadata_version == PRODUCT_MODEL_VERSION
+    assert merged.model.version == source.model.version
+    assert merged.instance.id.version == 7
+    assert merged.instance.id != source.instance.id
     run_stage1(output, cwd=tmp_path)
 
 

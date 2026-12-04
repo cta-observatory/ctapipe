@@ -987,7 +987,7 @@ class SubarrayDescription:
         )
 
         if CTAO_METADATA_VERSION_KEY in metadata:
-            product = metadata_to_product(metadata)
+            product = metadata_to_product(metadata, flattened=None)
             name = product.model.name
             version = product.model.version
 
