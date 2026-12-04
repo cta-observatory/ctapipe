@@ -944,7 +944,6 @@ class DataWriter(Component):
                     )
                 )
                 nsb_factor = simulation_config.nsb_scaling_factor
-                # not needed anymore after fix in ctao_datamodel #54
                 if nsb_factor is None:
                     nsb_factor = self.product_info.simulation.get("node", {}).get(
                         "nsb_factor", 1
