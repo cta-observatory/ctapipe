@@ -347,6 +347,87 @@ def test_mean_prediction_without_dl1(property, weights):
         assert u.isclose(result.az, 0 * u.deg)
 
 
+def _combine_energy_event(energies, intensities, **kwargs):
+    combiner = StereoMeanCombiner(
+        prefix="dummy", property=ReconstructionProperty.ENERGY, **kwargs
+    )
+    event = SubarrayEventContainer()
+    for tel_id, (energy, intensity) in enumerate(zip(energies, intensities), 1):
+        event.tel[tel_id].dl1 = TelescopeDL1Container(
+            parameters=ImageParametersContainer(
+                hillas=HillasParametersContainer(intensity=intensity)
+            )
+        )
+        event.tel[tel_id].dl2 = TelescopeDL2Container(
+            energy={"dummy": ReconstructedEnergyContainer(energy=energy, is_valid=True)}
+        )
+    combiner(event)
+    result = event.dl2.energy["dummy"]
+    return result.energy, result.energy_uncert
+
+
+def _combine_energy_table(energies, intensities, **kwargs):
+    combiner = StereoMeanCombiner(
+        prefix="dummy", property=ReconstructionProperty.ENERGY, **kwargs
+    )
+    n_tels = len(energies)
+    table = Table(
+        {
+            "obs_id": np.ones(n_tels, dtype=int),
+            "event_id": np.ones(n_tels, dtype=int),
+            "tel_id": np.arange(1, n_tels + 1),
+            "hillas_intensity": intensities,
+            "dummy_tel_energy": u.Quantity(energies),
+            "dummy_tel_is_valid": np.ones(n_tels, dtype=bool),
+        }
+    )
+    stereo = combiner.predict_table(table)
+    return stereo["dummy_energy"].quantity[0], stereo["dummy_energy_uncert"].quantity[0]
+
+
+@pytest.mark.parametrize("log_target", [False, True])
+@pytest.mark.parametrize("weights", ["none", "intensity"])
+@pytest.mark.parametrize(
+    "energies",
+    [[1.0, 2.0, 6.0] * u.TeV, [0.5, 0.8] * u.TeV, [3.0] * u.TeV],
+)
+def test_energy_uncertainty_event_and_table_agree(energies, weights, log_target):
+    """The event-wise and the table-wise combination must give the same result."""
+    intensities = np.array([100.0, 300.0, 50.0])[: len(energies)]
+    kwargs = dict(weights=weights, log_target=log_target)
+
+    energy_event, uncert_event = _combine_energy_event(energies, intensities, **kwargs)
+    energy_table, uncert_table = _combine_energy_table(energies, intensities, **kwargs)
+
+    assert u.isclose(energy_event, energy_table)
+    assert u.isclose(uncert_event, uncert_table)
+
+
+@pytest.mark.parametrize("log_target", [False, True])
+def test_energy_uncertainty_values(log_target):
+    """Check the combined energy uncertainty against direct calculations."""
+    energies = [1.0, 2.0, 6.0] * u.TeV
+    intensities = np.ones(3)
+    kwargs = dict(weights="none", log_target=log_target)
+
+    if log_target:
+        log_e = np.log(energies.to_value(u.TeV))
+        mean = np.exp(log_e.mean())
+        expected = mean * np.std(log_e) * u.TeV
+    else:
+        expected = np.std(energies)
+
+    for combine in (_combine_energy_event, _combine_energy_table):
+        _, uncert = combine(energies, intensities, **kwargs)
+        assert u.isclose(uncert, expected)
+
+        # identical predictions have no spread, also with a single telescope
+        _, uncert = combine([0.05, 0.05] * u.TeV, intensities[:2], **kwargs)
+        assert u.isclose(uncert, 0 * u.TeV, atol=1e-12 * u.TeV)
+        _, uncert = combine([0.05] * u.TeV, intensities[:1], **kwargs)
+        assert u.isclose(uncert, 0 * u.TeV, atol=1e-12 * u.TeV)
+
+
 def test_reconstructed_container_warning():
     from ctapipe.utils.deprecation import CTAPipeDeprecationWarning
 
