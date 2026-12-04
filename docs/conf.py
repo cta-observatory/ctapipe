@@ -52,6 +52,7 @@ extensions = [
     "nbsphinx",
     "matplotlib.sphinxext.plot_directive",
     "numpydoc",
+    "sphinx_autodoc_typehints",
     "sphinx_design",
     "IPython.sphinxext.ipython_console_highlighting",
     "sphinx_gallery.gen_gallery",
@@ -59,8 +60,16 @@ extensions = [
 ]
 
 
+# Let sphinx-autodoc-typehints handle annotation rendering.
+autodoc_typehints = "none"
+typehints_use_signature = True
+typehints_use_signature_return = True
+# DL2EventLoader uses a string annotation for Spectra to avoid importing the
+# optional IRF package at module level and creating a circular import.
+autodoc_type_aliases = {"Spectra": "ctapipe.irf.Spectra"}
 numpydoc_show_class_members = False
 numpydoc_class_members_toctree = False
+
 # During the Sphinx build, numpydoc checks docstrings against the full runtime
 # signature, including constructor parameters a subclass inherits without declaring
 # them itself. Exclude PR01 here so those parameters can be documented on the base class.
