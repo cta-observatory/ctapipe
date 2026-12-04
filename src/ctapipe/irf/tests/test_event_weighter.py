@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 import numpy as np
 import pytest
 from astropy import units as u
@@ -14,10 +12,10 @@ from ctapipe.irf.event_weighter import (
 @pytest.fixture(scope="function")
 def example_weight_table():
     table = QTable(
-        dict(
-            true_energy=[1.0, 2.0, 0.5, 0.2, 4.0, 3.2] * u.TeV,
-            true_fov_offset=[0.1, 1.2, 2.2, 3.2, 10.0, 4.1] * u.deg,
-        )
+        {
+            "true_energy": [1.0, 2.0, 0.5, 0.2, 4.0, 3.2] * u.TeV,
+            "true_fov_offset": [0.1, 1.2, 2.2, 3.2, 10.0, 4.1] * u.deg,
+        }
     )
     table.meta["VERSION"] = 1.0
     table.columns["true_energy"].description = "True energy of particle"
@@ -97,7 +95,7 @@ def test_radial_weights(example_weight_table):
         == np.array([0, 1, 2, 3, 4, OVERFLOW_INDEX])
     )
 
-    for ii in range(0, 5):
+    for ii in range(5):
         mask = table_w["fov_offset_bin"] == ii
         assert np.all(table_w["weight"][mask] >= 0.0)
         assert np.all(

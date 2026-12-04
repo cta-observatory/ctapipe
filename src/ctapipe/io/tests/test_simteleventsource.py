@@ -56,10 +56,9 @@ def test_simtel_event_source_on_gamma_test_one_event():
                 break
 
         with pytest.warns(UserWarning):
-            for event in reader:
-                # Check generator has restarted from beginning
-                assert event.count == 0
-                break
+            event = next(iter(reader))
+        # Check generator has restarted from beginning
+        assert event.count == 0
 
 
 def test_that_event_is_not_modified_after_loop():
@@ -135,30 +134,25 @@ def test_gamma_file_prod2():
     dataset = gamma_test_path
 
     with pytest.warns(UnknownPixelShapeWarning):
-        with SimTelEventSource(
-            input_url=dataset,
-            focal_length_choice="EQUIVALENT",
-        ) as source:
-            assert source.is_compatible(dataset)
-            assert source.is_stream  # using gzip subprocess makes it a stream
+        source = SimTelEventSource(input_url=dataset, focal_length_choice="EQUIVALENT")
 
-            for event in source:
-                if event.count == 0:
-                    assert event.tel.keys() == {38, 47}
-                elif event.count == 1:
-                    assert event.tel.keys() == {11, 21, 24, 26, 61, 63, 118, 119}
-                else:
-                    break
+    with source:
+        assert source.is_compatible(dataset)
+        assert source.is_stream  # using gzip subprocess makes it a stream
 
-            # check also that for old files with no reference_locatino that we get back
-            # Null Island at the right height:
-            assert source.subarray.reference_location.geodetic.height > 100 * u.m
-            assert np.isclose(
-                source.subarray.reference_location.geodetic.lat, 0 * u.deg
-            )
-            assert np.isclose(
-                source.subarray.reference_location.geodetic.lon, 0 * u.deg
-            )
+        for event in source:
+            if event.count == 0:
+                assert event.tel.keys() == {38, 47}
+            elif event.count == 1:
+                assert event.tel.keys() == {11, 21, 24, 26, 61, 63, 118, 119}
+            else:
+                break
+
+        # check also that for old files with no reference_locatino that we get back
+        # Null Island at the right height:
+        assert source.subarray.reference_location.geodetic.height > 100 * u.m
+        assert np.isclose(source.subarray.reference_location.geodetic.lat, 0 * u.deg)
+        assert np.isclose(source.subarray.reference_location.geodetic.lon, 0 * u.deg)
 
 
 def test_max_events():
@@ -669,8 +663,8 @@ def test_simtel_no_metadata(monkeypatch):
         with SimTelEventSource(path) as source:
             subarray = source.subarray
 
-        assert all([t.camera.name.startswith("UNKNOWN") for t in subarray.tel.values()])
-        assert all([t.optics.name.startswith("UNKNOWN") for t in subarray.tel.values()])
+        assert all(t.camera.name.startswith("UNKNOWN") for t in subarray.tel.values())
+        assert all(t.optics.name.startswith("UNKNOWN") for t in subarray.tel.values())
 
 
 def test_load_atmosphere_from_simtel(prod5_gamma_simtel_path):

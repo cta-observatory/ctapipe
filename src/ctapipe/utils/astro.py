@@ -25,7 +25,7 @@ from .download import download_cached
 
 log = logging.getLogger(__name__)
 
-__all__ = ["get_star_catalog", "get_bright_stars", "StarCatalog", "CatalogInfo"]
+__all__ = ["CatalogInfo", "StarCatalog", "get_bright_stars", "get_star_catalog"]
 
 # Define a namedtuple to hold the catalog information
 CatalogInfo = namedtuple(
@@ -106,7 +106,7 @@ def select_stars(
     stars: Table,
     pointing: SkyCoord = None,
     radius: Quantity = None,
-    magnitude_cut: float = None,
+    magnitude_cut: float | None = None,
     band: str = "Vmag",
 ) -> Table:
     """

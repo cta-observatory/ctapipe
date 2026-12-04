@@ -4,6 +4,7 @@ Utilities for reading or working with Camera geometry files
 """
 
 import logging
+from typing import ClassVar
 
 import numpy as np
 from astropy import units as u
@@ -26,17 +27,17 @@ class CameraReadout:
     """Stores properties related to the readout of a Cherenkov Camera."""
 
     CURRENT_TAB_VERSION = "3.0"
-    SUPPORTED_TAB_VERSIONS = {"3.0"}
+    SUPPORTED_TAB_VERSIONS: ClassVar = {"3.0"}
 
     __slots__ = (
-        "name",
-        "sampling_rate",
-        "reference_pulse_shape",
-        "reference_pulse_sample_width",
         "n_channels",
         "n_pixels",
         "n_samples",
         "n_samples_long",
+        "name",
+        "reference_pulse_sample_width",
+        "reference_pulse_shape",
+        "sampling_rate",
     )
 
     def __init__(
@@ -155,7 +156,7 @@ class CameraReadout:
         else:
             verstr = f"-{version:03d}"
 
-        tabname = "{name}{verstr}.camreadout".format(name=name, verstr=verstr)
+        tabname = f"{name}{verstr}.camreadout"
         table = get_table_dataset(tabname, role="dl0.tel.svc.camera")
         return CameraReadout.from_table(table)
 
@@ -170,16 +171,16 @@ class CameraReadout:
             *[f"reference_pulse_shape_channel{i}" for i in range(n_channels)],
             "reference_pulse_sample_time",
         ]
-        meta = dict(
-            TAB_TYPE="ctapipe.instrument.CameraReadout",
-            TAB_VER=self.CURRENT_TAB_VERSION,
-            CAM_ID=self.name,
-            NCHAN=n_channels,
-            NPIXELS=self.n_pixels,
-            NSAMPLES=self.n_samples,
-            SAMPFREQ=self.sampling_rate.to_value(u.GHz),
-            REFWIDTH=self.reference_pulse_sample_width.to_value(u.ns),
-        )
+        meta = {
+            "TAB_TYPE": "ctapipe.instrument.CameraReadout",
+            "TAB_VER": self.CURRENT_TAB_VERSION,
+            "CAM_ID": self.name,
+            "NCHAN": n_channels,
+            "NPIXELS": self.n_pixels,
+            "NSAMPLES": self.n_samples,
+            "SAMPFREQ": self.sampling_rate.to_value(u.GHz),
+            "REFWIDTH": self.reference_pulse_sample_width.to_value(u.ns),
+        }
 
         if self.n_samples_long is not None:
             meta["NSAMPLNG"] = self.n_samples_long

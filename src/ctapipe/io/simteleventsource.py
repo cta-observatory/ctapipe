@@ -86,10 +86,10 @@ except ModuleNotFoundError:
 
 
 __all__ = [
-    "SimTelEventSource",
-    "read_atmosphere_profile_from_simtel",
     "AtmosphereProfileKind",
     "MirrorClass",
+    "SimTelEventSource",
+    "read_atmosphere_profile_from_simtel",
 ]
 
 # default for MAX_PHOTOELECTRONS in simtel_array is 2_500_000
@@ -484,23 +484,23 @@ def read_atmosphere_profile_from_simtel(
             return []
 
         for atmo in simtel.atmospheric_profiles:
-            metadata = dict(
-                observation_level=atmo["obslevel"] * u.cm,
-                atmosphere_id=atmo["id"],
-                atmosphere_name=atmo["name"].decode("utf-8"),
-                atmosphere_height=atmo["htoa"] * u.cm,
-            )
+            metadata = {
+                "observation_level": atmo["obslevel"] * u.cm,
+                "atmosphere_id": atmo["id"],
+                "atmosphere_name": atmo["name"].decode("utf-8"),
+                "atmosphere_height": atmo["htoa"] * u.cm,
+            }
 
             if "altitude_km" in atmo and kind in {
                 AtmosphereProfileKind.TABLE,
                 AtmosphereProfileKind.AUTO,
             }:
                 table = Table(
-                    dict(
-                        height=atmo["altitude_km"] * u.km,
-                        density=atmo["rho"] * u.g / u.cm**3,
-                        column_density=atmo["thickness"] * u.g / u.cm**2,
-                    ),
+                    {
+                        "height": atmo["altitude_km"] * u.km,
+                        "density": atmo["rho"] * u.g / u.cm**3,
+                        "column_density": atmo["thickness"] * u.g / u.cm**2,
+                    },
                     meta=metadata,
                 )
                 profiles.append(TableAtmosphereDensityProfile(table=table))
@@ -1035,9 +1035,7 @@ class SimTelEventSource(EventSource):
         try:
             yield from self._generate_events()
         except EOFError:
-            msg = 'EOFError reading from "{input_url}". Might be truncated'.format(
-                input_url=self.input_url
-            )
+            msg = f'EOFError reading from "{self.input_url}". Might be truncated'
             self.log.warning(msg)
             warnings.warn(msg)
 

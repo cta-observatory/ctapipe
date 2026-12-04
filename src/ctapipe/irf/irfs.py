@@ -25,14 +25,14 @@ from ..core.traits import AstroQuantity, CaselessStrEnum, Float, Int
 from .binning import DefaultFoVOffsetBins, DefaultRecoEnergyBins, DefaultTrueEnergyBins
 
 __all__ = [
-    "BackgroundRateMakerBase",
     "BackgroundRate2dMaker",
-    "EffectiveAreaMakerBase",
+    "BackgroundRateMakerBase",
     "EffectiveArea2dMaker",
-    "EnergyDispersionMakerBase",
+    "EffectiveAreaMakerBase",
     "EnergyDispersion2dMaker",
-    "PSFMakerBase",
+    "EnergyDispersionMakerBase",
     "PSF3DMaker",
+    "PSFMakerBase",
 ]
 
 

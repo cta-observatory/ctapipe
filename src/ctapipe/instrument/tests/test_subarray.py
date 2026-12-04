@@ -160,7 +160,7 @@ def test_hdf(example_subarray, tmp_path, subarray_id):
     read.to_hdf(path, overwrite=True)
 
     # test we have a frame attached to the geometry with correction information
-    for tel_id, tel in read.tel.items():
+    for tel in read.tel.values():
         assert (
             tel.camera.geometry.frame.focal_length == tel.optics.equivalent_focal_length
         )
@@ -252,7 +252,7 @@ def test_get_tel_ids(example_subarray, prod3_astri):
     assert sorted(tel_ids) == sorted(true_tel_ids)
 
     # test invalid telescope type
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError, match="not in subarray"):
         subarray.get_tel_ids(["It's a-me, Mario!"])
 
     # test single string

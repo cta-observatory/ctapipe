@@ -10,10 +10,10 @@ from .ground_frames import _get_xyz
 from .nominal_frame import NominalFrame
 
 __all__ = [
+    "altaz_to_icrs",
+    "altaz_to_nominal",
     "altaz_to_righthanded_cartesian",
     "get_point_on_shower_axis",
-    "altaz_to_nominal",
-    "altaz_to_icrs",
 ]
 
 

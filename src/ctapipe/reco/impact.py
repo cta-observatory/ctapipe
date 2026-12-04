@@ -4,11 +4,12 @@ Implementation of the ImPACT reconstruction algorithm
 
 import copy
 from string import Template
+from typing import ClassVar
 
 import numpy as np
-import numpy.ma as ma
 from astropy import units as u
 from astropy.coordinates import AltAz, SkyCoord
+from numpy import ma
 from scipy.stats import norm
 
 from ctapipe.core import traits
@@ -122,7 +123,7 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
     # pedestal distribution for each pixel
     # currently this is not available from the calibration,
     # so for now lets hard code it in a dict
-    ped_table = {
+    ped_table: ClassVar = {
         "LSTCam": 1.4,
         "NectarCam": 1.3,
         "FlashCam": 1.3,
@@ -173,8 +174,8 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
         self.peak_x, self.peak_y, self.peak_amp = None, None, None
         self.hillas_parameters, self.ped = None, None
 
-        self.prediction = dict()
-        self.time_prediction = dict()
+        self.prediction = {}
+        self.time_prediction = {}
 
         self.array_direction = None
         self.nominal_frame = None
@@ -212,7 +213,7 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
 
         # Finally get the telescope images and and the selection masks
         mask_dict, image_dict, time_dict = {}, {}, {}
-        for tel_id in hillas_dict.keys():
+        for tel_id in hillas_dict:
             dl1 = event.tel[tel_id].dl1
             image = dl1.image
             image_dict[tel_id] = image
@@ -281,7 +282,7 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
         """
 
         for t in tel_type:
-            if tel_type[t] in self.prediction.keys() or tel_type[t] == "DUMMY":
+            if tel_type[t] in self.prediction or tel_type[t] == "DUMMY":
                 continue
 
             if self.dummy_reconstructor:
@@ -328,13 +329,11 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
         # positions This loop could maybe be replaced by an array
         # operation by a numpy wizard
         # Maybe a vectorize?
-        tel_num = 0
 
-        for hillas in self.hillas_parameters:
+        for tel_num, hillas in enumerate(self.hillas_parameters):
             peak_x[tel_num] = hillas.fov_lon.to(u.rad).value  # Fill up array
             peak_y[tel_num] = hillas.fov_lat.to(u.rad).value
             peak_amp[tel_num] = hillas.intensity
-            tel_num += 1
 
         self.peak_x = peak_x  # * unit # Add to class member
         self.peak_y = peak_y  # * unit
@@ -511,10 +510,8 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
         x_max_diff = x_max_guess - x_max_exp
 
         # Check for range
-        if x_max_diff > 200:
-            x_max_diff = 200
-        if x_max_diff < -150:
-            x_max_diff = -150
+        x_max_diff = min(x_max_diff, 200)
+        x_max_diff = max(x_max_diff, -150)
 
         # Calculate impact distance for all telescopes
         impact = np.sqrt(
@@ -673,11 +670,11 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
         # self.scale_factor = np.zeros(len(hillas_dict))
 
         self.ped = np.zeros(len(hillas_dict))
-        self.tel_types, self.tel_id = list(), list()
+        self.tel_types, self.tel_id = [], []
 
         max_pix_x = 0
-        px, py, pa, pt = list(), list(), list(), list()
-        self.hillas_parameters = list()
+        px, py, pa, pt = [], [], [], []
+        self.hillas_parameters = []
 
         # Get telescope positions in tilted frame
         tilted_frame = TiltedGroundFrame(pointing_direction=array_pointing)
@@ -718,8 +715,7 @@ class ImPACTReconstructor(HillasGeometryReconstructor):
             nominal_coords = camera_coords.transform_to(self.nominal_frame)
 
             px.append(nominal_coords.fov_lon.to(u.rad).value)
-            if len(px[i]) > max_pix_x:
-                max_pix_x = len(px[i])
+            max_pix_x = max(max_pix_x, len(px[i]))
             py.append(nominal_coords.fov_lat.to(u.rad).value)
             pa.append(image_dict[tel_id][mask])
             pt.append(time_dict[tel_id][mask])

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Test ctapipe-calculate-pixel-statistics tool
 """

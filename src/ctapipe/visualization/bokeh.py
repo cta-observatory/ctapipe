@@ -32,13 +32,13 @@ except ModuleNotFoundError:
 
 
 __all__ = [
+    "ArrayDisplay",
     "BokehPlot",
     "CameraDisplay",
-    "ArrayDisplay",
 ]
 
 
-PLOTARGS = dict(tools="", toolbar_location=None, outline_line_color="#595959")
+PLOTARGS = {"tools": "", "toolbar_location": None, "outline_line_color": "#595959"}
 
 # mapper to mpl names
 CMAPS = {
@@ -151,10 +151,10 @@ class BokehPlot(metaclass=ABCMeta):
             output_notebook()
         else:
             # this only sets the default name, created only when show is called
-            tmp = NamedTemporaryFile(
+            with NamedTemporaryFile(
                 delete=False, prefix="ctapipe_bokeh_", suffix=".html"
-            )
-            output_file(tmp.name)
+            ) as tmp:
+                output_file(tmp.name)
 
         self._handle = show(self.figure, notebook_handle=self._use_notebook)
 
@@ -340,13 +340,13 @@ class CameraDisplay(BokehPlot):
         if image is None:
             image = np.zeros(self._geometry.n_pixels)
 
-        data = dict(
-            id=self._geometry.pix_id,
-            values=image,
-            line_width=np.zeros(self._geometry.n_pixels),
-            line_color=["green"] * self._geometry.n_pixels,
-            line_alpha=np.zeros(self._geometry.n_pixels),
-        )
+        data = {
+            "id": self._geometry.pix_id,
+            "values": image,
+            "line_width": np.zeros(self._geometry.n_pixels),
+            "line_color": ["green"] * self._geometry.n_pixels,
+            "line_alpha": np.zeros(self._geometry.n_pixels),
+        }
 
         self._unit = self._geometry.pix_x.unit
 
@@ -370,13 +370,13 @@ class CameraDisplay(BokehPlot):
         self.datasource.update(data=data)
 
     def _setup_camera(self):
-        kwargs = dict(
-            fill_color=dict(field="values", transform=self.norm),
-            line_width="line_width",
-            line_color="line_color",
-            line_alpha="line_alpha",
-            source=self.datasource,
-        )
+        kwargs = {
+            "fill_color": {"field": "values", "transform": self.norm},
+            "line_width": "line_width",
+            "line_color": "line_color",
+            "line_alpha": "line_alpha",
+            "source": self.datasource,
+        }
         if self._geometry.pix_type in (PixelShape.SQUARE, PixelShape.HEXAGON):
             self._patches = self.figure.patches(xs="xs", ys="ys", **kwargs)
         elif self._geometry.pix_type == PixelShape.CIRCLE:

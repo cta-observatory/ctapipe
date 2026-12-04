@@ -228,8 +228,8 @@ for i, (name, star) in enumerate(stars.items()):
         color=f"C{i}",
     )
 
-plt.xlabel("fov_lon / {}".format(telescope_coords.altaz.az.unit))
-plt.ylabel("fov_lat / {}".format(telescope_coords.altaz.alt.unit))
+plt.xlabel(f"fov_lon / {telescope_coords.altaz.az.unit}")
+plt.ylabel(f"fov_lat / {telescope_coords.altaz.alt.unit}")
 
 ######################################################################
 # NominalFrame

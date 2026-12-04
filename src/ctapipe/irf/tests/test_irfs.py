@@ -7,8 +7,10 @@ def _check_boundaries_in_hdu(
     hdu: BinTableHDU,
     lo_vals: list,
     hi_vals: list,
-    colnames: list[str] = ["THETA", "ENERG"],
+    colnames: list[str] | None = None,
 ):
+    if colnames is None:
+        colnames = ["THETA", "ENERG"]
     for col, val in zip(colnames, lo_vals):
         assert u.isclose(
             u.Quantity(hdu.data[f"{col}_LO"][0][0], hdu.columns[f"{col}_LO"].unit), val

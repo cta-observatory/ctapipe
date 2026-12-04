@@ -252,16 +252,17 @@ def test_h5file(dl2_shower_geometry_file):
     from ctapipe.io.tableloader import TableLoader
 
     # no input raises error
-    with pytest.raises(ValueError):
-        with TableLoader():
-            pass
+    with pytest.raises(ValueError), TableLoader():
+        pass
 
     # test we can use an already open file
-    with tables.open_file(dl2_shower_geometry_file, mode="r+") as h5file:
-        with TableLoader(h5file=h5file) as loader:
-            assert 25 in loader.subarray.tel
-            loader.read_subarray_events()
-            loader.read_telescope_events()
+    with (
+        tables.open_file(dl2_shower_geometry_file, mode="r+") as h5file,
+        TableLoader(h5file=h5file) as loader,
+    ):
+        assert 25 in loader.subarray.tel
+        loader.read_subarray_events()
+        loader.read_telescope_events()
 
 
 def test_chunked(dl2_shower_geometry_file):
@@ -435,10 +436,10 @@ def test_busy_events(tmp_path, subarray_prod5_paranal, suffix):
 @pytest.mark.parametrize(
     "loader_kwargs",
     [
-        dict(chunk_size=2, stop=5),
-        dict(chunk_size=5, stop=3),
-        dict(chunk_size=2, start=1, stop=4),
-        dict(chunk_size=2, start=1),
+        {"chunk_size": 2, "stop": 5},
+        {"chunk_size": 5, "stop": 3},
+        {"chunk_size": 2, "start": 1, "stop": 4},
+        {"chunk_size": 2, "start": 1},
     ],
 )
 def test_chunked_with_stop(dl2_shower_geometry_file, loader_kwargs):

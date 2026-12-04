@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 import logging
 import shutil
 from copy import deepcopy
@@ -129,7 +127,7 @@ def generate_dummy_dl2(event):
     algos = ["HillasReconstructor", "ImPACTReconstructor"]
 
     for algo in algos:
-        for tel_id, tel_event in event.tel.items():
+        for tel_event in event.tel.values():
             tel_event.dl2.geometry[algo] = ReconstructedGeometryContainer(
                 alt=70 * u.deg,
                 az=120 * u.deg,
@@ -313,16 +311,18 @@ def test_cannot_overwrite_input(tmp_path, dl1_image_file, overwrite):
     input_path = tmp_path / "input.h5"
     shutil.copy(dl1_image_file, input_path)
 
-    with EventSource(input_path) as source:
-        with pytest.raises(
+    with (
+        EventSource(input_path) as source,
+        pytest.raises(
             ToolConfigurationError,
             match="Input and output files must not be the same",
-        ):
-            DataWriter(
-                event_source=source,
-                output_path=input_path,
-                overwrite=overwrite,
-            )
+        ),
+    ):
+        DataWriter(
+            event_source=source,
+            output_path=input_path,
+            overwrite=overwrite,
+        )
 
     assert input_path.exists()
 

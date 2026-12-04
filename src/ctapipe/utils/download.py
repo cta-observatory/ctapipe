@@ -9,7 +9,7 @@ from tqdm.auto import tqdm
 from ..version import __version__
 from .filelock import FileLock
 
-__all__ = ["download_file", "download_cached", "download_file_cached"]
+__all__ = ["download_cached", "download_file", "download_file_cached"]
 
 log = logging.getLogger(__name__)
 

@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 import numpy as np
 import pytest
 from astropy import units as u
@@ -13,25 +11,25 @@ from ctapipe.io.event_preprocessor import EventPreprocessorMode, FeatureSetRegis
 def minimal_dl2_table():
     """A dunmmy DL2 table for testing DL2EventPreprocessor"""
     return QTable(
-        dict(
-            obs_id=[10, 10, 10, 10],
-            event_id=[1, 2, 3, 4],
-            true_energy=[100.0, 50.0, 2.0, 30.0] * u.TeV,
-            time=Time([0, 0, 0, 0], format="unix", scale="utc"),
-            RandomForestRegressor_energy=[100.1, 49.2, 2.6, 40.0] * u.TeV,
-            RandomForestRegressor_is_valid=[True, True, True, True],
-            HillasReconstructor_az=[271.0, 271.6, 271.4, 268.1] * u.deg,
-            HillasReconstructor_alt=[70.1, 68.2, 69.3, 70.8] * u.deg,
-            HillasReconstructor_h_max=[2000.0, 2500.0, 1980.0, 1000.0] * u.m,
-            HillasReconstructor_is_valid=[True, True, True, False],
-            HillasReconstructor_telescopes=np.ones(shape=(4, 13), dtype=bool),
-            RandomForestClassifier_prediction=[0.9, 0.5, 0.1, 0.3],
-            RandomForestClassifier_is_valid=[True, True, True, False],
-            true_alt=[70.0, 70.0, 70.0, 70.0] * u.deg,
-            true_az=[270.0, 270.0, 270.0, 270.0] * u.deg,
-            subarray_pointing_lat=[70.0, 70.0, 70.0, 70.0] * u.deg,
-            subarray_pointing_lon=[270.0, 270.0, 270.0, 270.0] * u.deg,
-            RandomForestClassifier_telescopes=np.array(
+        {
+            "obs_id": [10, 10, 10, 10],
+            "event_id": [1, 2, 3, 4],
+            "true_energy": [100.0, 50.0, 2.0, 30.0] * u.TeV,
+            "time": Time([0, 0, 0, 0], format="unix", scale="utc"),
+            "RandomForestRegressor_energy": [100.1, 49.2, 2.6, 40.0] * u.TeV,
+            "RandomForestRegressor_is_valid": [True, True, True, True],
+            "HillasReconstructor_az": [271.0, 271.6, 271.4, 268.1] * u.deg,
+            "HillasReconstructor_alt": [70.1, 68.2, 69.3, 70.8] * u.deg,
+            "HillasReconstructor_h_max": [2000.0, 2500.0, 1980.0, 1000.0] * u.m,
+            "HillasReconstructor_is_valid": [True, True, True, False],
+            "HillasReconstructor_telescopes": np.ones(shape=(4, 13), dtype=bool),
+            "RandomForestClassifier_prediction": [0.9, 0.5, 0.1, 0.3],
+            "RandomForestClassifier_is_valid": [True, True, True, False],
+            "true_alt": [70.0, 70.0, 70.0, 70.0] * u.deg,
+            "true_az": [270.0, 270.0, 270.0, 270.0] * u.deg,
+            "subarray_pointing_lat": [70.0, 70.0, 70.0, 70.0] * u.deg,
+            "subarray_pointing_lon": [270.0, 270.0, 270.0, 270.0] * u.deg,
+            "RandomForestClassifier_telescopes": np.array(
                 [
                     [False, True, True, True],
                     [True, True, True, True],
@@ -39,7 +37,7 @@ def minimal_dl2_table():
                     [True, True, True, True],
                 ]
             ),
-        )
+        }
     )
 
 
@@ -95,10 +93,10 @@ def test_mark_passed_all(minimal_dl2_table, subarray_prod5_paranal):
 
     from ctapipe.io import EventPreprocessor
 
-    cuts = dict(
-        gammaness_cut_function=lambda g, e: g > 0.2,
-        multiplicity_cut_function=lambda m, e: m >= 4,
-    )
+    cuts = {
+        "gammaness_cut_function": lambda g, e: g > 0.2,
+        "multiplicity_cut_function": lambda m, e: m >= 4,
+    }
 
     def process(mode, config=None):
         preprocess = EventPreprocessor(

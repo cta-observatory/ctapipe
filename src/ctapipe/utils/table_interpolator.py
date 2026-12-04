@@ -89,8 +89,8 @@ class TableInterpolator:
             tuple (grid points, bin centres, images)
         """
         file = fits.open(filename)
-        template = list()
-        grid = list()
+        template = []
+        grid = []
 
         primary_hdu = file[0].header  # We require first HDU to be primary
 
@@ -117,7 +117,7 @@ class TableInterpolator:
         for hdu in file:
             template.append(hdu.data)
 
-            hdu_pt = list()
+            hdu_pt = []
             for p in points:
                 hdu_pt.append(hdu.header[p])
             grid.append(np.array(hdu_pt))

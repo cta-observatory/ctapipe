@@ -12,17 +12,19 @@ The aggregation is always performed along axis=0 (the event dimension), making
 these classes suitable for any N-dimensional event-wise data.
 """
 
+from typing import ClassVar
+
 from ctapipe.exceptions import OptionalDependencyMissing
 
 __all__ = [
-    "BaseChunking",
-    "SizeChunking",
-    "TimeChunking",
     "BaseAggregator",
+    "BaseChunking",
     "HistogramAggregator",
-    "StatisticsAggregator",
     "PlainAggregator",
     "SigmaClippingAggregator",
+    "SizeChunking",
+    "StatisticsAggregator",
+    "TimeChunking",
 ]
 
 from abc import ABCMeta, abstractmethod
@@ -113,7 +115,6 @@ class BaseChunking(Component, metaclass=ABCMeta):
     @abstractmethod
     def _generate_chunks(self, table) -> Generator[Table, None, None]:
         """Generate chunks from table. Implemented by subclasses."""
-        pass
 
 
 class SizeChunking(BaseChunking):
@@ -415,12 +416,10 @@ class BaseAggregator(Component, metaclass=ABCMeta):
         results_dict : dict
             Dictionary to which statistic or histogram columns should be added.
         """
-        pass
 
     @abstractmethod
     def _set_result_units(self, table, unit):
         """Set units for result columns that should inherit from input data."""
-        pass
 
 
 class HistogramAggregator(BaseAggregator):
@@ -460,7 +459,7 @@ class HistogramAggregator(BaseAggregator):
 
         super().__init__(config=config, parent=parent, **kwargs)
         self.axis_kwargs = self.axis_definition.copy()
-        if "class_name" not in self.axis_kwargs.keys():
+        if "class_name" not in self.axis_kwargs:
             raise TraitError(
                 "The ``axis_definition`` trait is missing required key 'class_name'."
             )
@@ -664,7 +663,7 @@ class StatisticsAggregator(BaseAggregator):
     """
 
     # Statistics columns named after the quantile they hold
-    _QUANTILES = {
+    _QUANTILES: ClassVar = {
         "q05": 0.05,
         "q10": 0.10,
         "q16": norm.cdf(-1),
@@ -748,7 +747,6 @@ class StatisticsAggregator(BaseAggregator):
         ChunkStatisticsContainer
             Container with computed statistics for the chunk
         """
-        pass
 
 
 class PlainAggregator(StatisticsAggregator):

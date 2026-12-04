@@ -1,5 +1,5 @@
 import numpy as np
-import numpy.ma as ma
+from numpy import ma
 from scipy.interpolate import LinearNDInterpolator, RegularGridInterpolator
 
 from ctapipe.utils.unstructured_interpolator import UnstructuredInterpolator

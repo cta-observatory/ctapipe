@@ -6,4 +6,4 @@ Visualization: Methods for displaying data
 from .mpl_array import ArrayDisplay
 from .mpl_camera import CameraDisplay
 
-__all__ = ["CameraDisplay", "ArrayDisplay"]
+__all__ = ["ArrayDisplay", "CameraDisplay"]

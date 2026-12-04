@@ -79,6 +79,7 @@ def test_fileinfo(tmp_path, dl1_image_file):
     command = f"ctapipe-fileinfo {dl1_image_file} --output-table {index_file}"
     output = subprocess.run(
         command.split(),
+        check=False,
         capture_output=True,
         encoding="utf-8",
     )
@@ -103,6 +104,7 @@ def test_fileinfo(tmp_path, dl1_image_file):
     command = f"ctapipe-fileinfo {dl1_image_file} --flat"
     output = subprocess.run(
         command.split(),
+        check=False,
         capture_output=True,
         encoding="utf-8",
     )

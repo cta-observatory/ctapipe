@@ -34,13 +34,13 @@ def test_norm_after_colorbar(prod5_lst_cam, tmp_path):
 
     image = np.ones(prod5_lst_cam.pix_x.shape)
 
-    fig, ax = plt.subplots()
+    _fig, ax = plt.subplots()
     disp = CameraDisplay(prod5_lst_cam, ax=ax)
     disp.image = image
     disp.norm = "log"
     disp.add_colorbar()
 
-    fig, ax = plt.subplots()
+    _fig, ax = plt.subplots()
     disp = CameraDisplay(prod5_lst_cam, ax=ax)
     disp.image = image
     disp.add_colorbar()
@@ -150,8 +150,8 @@ def test_array_display(prod5_mst_nectarcam, reference_location):
     from ctapipe.visualization.mpl_array import ArrayDisplay
 
     # build a test subarray:
-    tels = dict()
-    tel_pos = dict()
+    tels = {}
+    tel_pos = {}
     for ii, pos in enumerate([[0, 0, 0], [100, 0, 0], [-100, 0, 0]] * u.m):
         tels[ii + 1] = prod5_mst_nectarcam
         tel_pos[ii + 1] = pos

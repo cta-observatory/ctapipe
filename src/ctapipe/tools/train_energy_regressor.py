@@ -62,7 +62,7 @@ class TrainEnergyRegressor(Tool):
         help="Number of threads to use for the reconstruction. This overwrites the values in the config of each reconstructor.",
     ).tag(config=True)
 
-    aliases = {
+    aliases = {  # noqa: RUF012
         ("i", "input"): "TableLoader.input_url",
         ("o", "output"): "BagItWriter.output_path",
         "n-events": "TrainEnergyRegressor.n_events",
@@ -71,7 +71,7 @@ class TrainEnergyRegressor(Tool):
         "cv-output": "CrossValidator.output_path",
     }
 
-    classes = [
+    classes = [  # noqa: RUF012
         TableLoader,
         EnergyRegressor,
         CrossValidator,

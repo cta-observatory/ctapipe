@@ -164,7 +164,7 @@ plt.plot(trace, drawstyle="steps")
 for pix_id in range(718, 723):
     plt.plot(
         tel_event.r0.waveform[0][pix_id],
-        label="pix {}".format(pix_id),
+        label=f"pix {pix_id}",
         drawstyle="steps",
     )
 plt.legend()
@@ -228,9 +228,7 @@ plt.ylabel("Pedestal-subtracted Signal")
 
 # we can also subtract the pedestals from the traces themselves, which would be needed to compare peaks properly
 for pixel in range(700, 710):
-    plt.plot(
-        data[pixel] - peds[pixel], drawstyle="steps", label="pixel {}".format(pixel)
-    )
+    plt.plot(data[pixel] - peds[pixel], drawstyle="steps", label=f"pixel {pixel}")
 plt.legend()
 
 
@@ -250,9 +248,7 @@ plt.legend()
 camgeom = source.subarray.tel[24].camera.geometry
 
 ######################################################################
-title = "CT24, obs_id {} event_id {} ped-sub".format(
-    event.index.obs_id, event.index.event_id
-)
+title = f"CT24, obs_id {event.index.obs_id} event_id {event.index.event_id} ped-sub"
 
 disp = CameraDisplay(camgeom, title=title)
 
@@ -272,10 +268,8 @@ disp.add_colorbar()
 for tel_id, tel_event in event.tel.items():
     plt.figure()
     camgeom = source.subarray.tel[tel_id].camera.geometry
-    title = "obs_id {}, event_id {}, tel_id {}".format(
-        event.index.obs_id,
-        event.index.event_id,
-        tel_id,
+    title = (
+        f"obs_id {event.index.obs_id}, event_id {event.index.event_id}, tel_id {tel_id}"
     )
     disp = CameraDisplay(camgeom, title=title)
     disp.image = tel_event.r0.waveform[0].sum(axis=1)
@@ -302,7 +296,7 @@ widths = np.array(
 peaks = [signal.find_peaks_cwt(trace, widths) for trace in data[has_signal]]
 
 for p, s in zip(pix_ids[has_signal], peaks):
-    print("pix{} has peaks at sample {}".format(p, s))
+    print(f"pix{p} has peaks at sample {s}")
     plt.plot(data[p], drawstyle="steps-mid")
     plt.scatter(np.array(s), data[p, s])
 

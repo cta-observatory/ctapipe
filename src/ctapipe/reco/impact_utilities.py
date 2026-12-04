@@ -6,12 +6,12 @@ import numpy as np
 from scipy.stats import norm
 
 __all__ = [
-    "create_seed",
-    "rotate_translate",
-    "generate_fake_template",
-    "create_dummy_templates",
-    "guess_shower_depth",
     "EmptyImages",
+    "create_dummy_templates",
+    "create_seed",
+    "generate_fake_template",
+    "guess_shower_depth",
+    "rotate_translate",
 ]
 
 
@@ -107,8 +107,7 @@ def create_seed(source_x, source_y, tilt_x, tilt_y, energy):
 
     # If our energy estimate falls outside of the range of our templates set it to
     # the edge
-    if lower_en_limit < 0.02:
-        lower_en_limit = 0.02
+    lower_en_limit = max(lower_en_limit, 0.02)
 
     # Take the seed from Hillas-based reconstruction
     seed = [source_x, source_y, tilt_x, tilt_y, en_seed, 1.0]
@@ -165,9 +164,9 @@ def create_dummy_templates(
     output_file,
     energy,
     pe=1000.0,
-    energy_range=np.logspace(-1, 1, 7),
-    dist_range=np.linspace(0, 200, 5),
-    xmax_range=np.linspace(-200, 200, 9),
+    energy_range=None,
+    dist_range=None,
+    xmax_range=None,
 ):
     """Create file with dummy template library
 
@@ -179,6 +178,15 @@ def create_dummy_templates(
         dist_range (ndarray, optional): Range of distance templates. Defaults to np.linspace(0, 200, 5).
         xmax_range (ndarray, optional): Range of xmax templates. Defaults to np.linspace(-200,200, 9).
     """
+    if energy_range is None:
+        energy_range = np.logspace(-1, 1, 7)
+
+    if dist_range is None:
+        dist_range = np.linspace(0, 200, 5)
+
+    if xmax_range is None:
+        xmax_range = np.linspace(-200, 200, 9)
+
     template_dict = {}
     for en in energy_range:
         scale = norm.pdf(np.log10(en), loc=np.log10(energy), scale=0.3) / norm.pdf(
@@ -187,7 +195,7 @@ def create_dummy_templates(
         for dist in dist_range:
             for xmax in xmax_range:
                 key = (0, 0, en, dist, xmax)
-                template, x, y = generate_fake_template(-1.5, 0.5)
+                template, _x, _y = generate_fake_template(-1.5, 0.5)
                 template *= scale
 
                 template_dict[key] = template.T * pe

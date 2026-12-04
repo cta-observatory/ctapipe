@@ -22,11 +22,11 @@ from ..io.models import BagItReader
 from ..utils.deprecation import CTAPipeDeprecationWarning
 
 __all__ = [
-    "Reconstructor",
     "HillasGeometryReconstructor",
-    "TooFewTelescopesException",
     "InvalidWidthException",
     "ReconstructionProperty",
+    "Reconstructor",
+    "TooFewTelescopesException",
 ]
 
 
@@ -210,12 +210,12 @@ class HillasGeometryReconstructor(Reconstructor):
             raise TooFewTelescopesException()
 
         # check for np.nan or 0 width's as these screw up weights
-        if any([np.isnan(h.width.value) for h in hillas_dict.values()]):
+        if any(np.isnan(h.width.value) for h in hillas_dict.values()):
             raise InvalidWidthException(
                 "A HillasContainer contains an ellipse of width=np.nan"
             )
 
-        if any([h.width.value == 0 for h in hillas_dict.values()]):
+        if any(h.width.value == 0 for h in hillas_dict.values()):
             raise InvalidWidthException(
                 "A HillasContainer contains an ellipse of width=0"
             )

@@ -86,12 +86,12 @@ class PixelStatisticsCalculatorTool(Tool):
         help="Output filename", default_value=pathlib.Path("monitoring.h5")
     ).tag(config=True)
 
-    aliases = {
+    aliases = {  # noqa: RUF012
         ("i", "input_url"): "TableLoader.input_url",
         ("o", "output_path"): "PixelStatisticsCalculatorTool.output_path",
     }
 
-    flags = {
+    flags = {  # noqa: RUF012
         "overwrite": (
             {"HDF5Merger": {"overwrite": True}},
             "Overwrite existing files",
@@ -317,7 +317,7 @@ class PixelStatisticsCalculatorTool(Tool):
         # Check if 'chunk_shift' is configured for overlapping chunks
         agg_type = self.stats_calculator.stats_aggregator_type.tel[tel_id]
         aggregator = self.stats_calculator.stats_aggregators[agg_type]
-        has_chunk_shift = (getattr(aggregator.chunking, "chunk_shift") or 0) > 0
+        has_chunk_shift = (aggregator.chunking.chunk_shift or 0) > 0
 
         if not has_chunk_shift:
             return stats

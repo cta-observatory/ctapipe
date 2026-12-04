@@ -270,13 +270,13 @@ def test_io_with_parent(example_table, tmp_path, subarray_prod5_paranal):
             )
 
     config = Config(
-        dict(
-            ParticleClassifier=dict(
-                model_cls="RandomForestClassifier",
-                model_config=dict(n_estimators=5, max_depth=3),
-                features=[f"X{i}" for i in range(8)],
-            )
-        )
+        {
+            "ParticleClassifier": {
+                "model_cls": "RandomForestClassifier",
+                "model_config": {"n_estimators": 5, "max_depth": 3},
+                "features": [f"X{i}" for i in range(8)],
+            }
+        }
     )
 
     parent = Parent(config=config)

@@ -7,6 +7,7 @@ import logging
 import warnings
 from copy import deepcopy
 from enum import Enum, unique
+from typing import ClassVar
 
 import numpy as np
 from astropy import units as u
@@ -27,7 +28,7 @@ from .image_conversion import (
     unskew_hex_pixel_grid,
 )
 
-__all__ = ["CameraGeometry", "UnknownPixelShapeWarning", "PixelShape"]
+__all__ = ["CameraGeometry", "PixelShape", "UnknownPixelShapeWarning"]
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +137,7 @@ class CameraGeometry:
     """
 
     CURRENT_TAB_VERSION = "2.1"
-    SUPPORTED_TAB_VERSIONS = {"1.0", "1", "1.1", "2.0", "2.1"}
+    SUPPORTED_TAB_VERSIONS: ClassVar = {"1.0", "1", "1.1", "2.0", "2.1"}
 
     def __init__(
         self,
@@ -175,8 +176,8 @@ class CameraGeometry:
         if neighbors is not None:
             if isinstance(neighbors, list):
                 lil = lil_array((self.n_pixels, self.n_pixels), dtype=bool)
-                for pix_id, neighbors in enumerate(neighbors):
-                    lil[pix_id, neighbors] = True
+                for index, neighbor_indices in enumerate(neighbors):
+                    lil[index, neighbor_indices] = True
                 self._neighbors = lil.tocsr()
             else:
                 self._neighbors = csr_array(neighbors)
@@ -438,7 +439,7 @@ class CameraGeometry:
 
     def __getitem__(self, slice_):
         geom = CameraGeometry(
-            name=" ".join([self.name, " sliced"]),
+            name=f"{self.name}  sliced",
             pix_id=self.pix_id[slice_],
             pix_coord=self.pix_coord[slice_],
             pix_area=self.pix_area[slice_],
@@ -710,7 +711,7 @@ class CameraGeometry:
         else:
             verstr = f"-{version:03d}"
 
-        tabname = "{name}{verstr}.camgeom".format(name=name, verstr=verstr)
+        tabname = f"{name}{verstr}.camgeom"
         table = get_table_dataset(tabname, role="dl0.tel.svc.camera")
         return CameraGeometry.from_table(table)
 
@@ -733,24 +734,23 @@ class CameraGeometry:
         t = Table(
             [geom.pix_id, geom.pix_x, geom.pix_y, geom.pix_area],
             names=["pix_id", "pix_x", "pix_y", "pix_area"],
-            meta=dict(
-                PIX_TYPE=geom.pix_type.value,
-                GRID=geom.grid_type.value,
-                TAB_TYPE="ctapipe.instrument.CameraGeometry",
-                TAB_VER=geom.CURRENT_TAB_VERSION,
-                CAM_ID=geom.name,
-                PIX_ROT=geom.pix_rotation.deg,
-                CAM_ROT=geom.cam_rotation.deg,
-            ),
+            meta={
+                "PIX_TYPE": geom.pix_type.value,
+                "GRID": geom.grid_type.value,
+                "TAB_TYPE": "ctapipe.instrument.CameraGeometry",
+                "TAB_VER": geom.CURRENT_TAB_VERSION,
+                "CAM_ID": geom.name,
+                "PIX_ROT": geom.pix_rotation.deg,
+                "CAM_ROT": geom.cam_rotation.deg,
+            },
         )
 
         # clear `info` member from quantities set by table creation
         # which impacts indexing performance because it is deepcopied
         # in Quantity.__getitem__, see https://github.com/astropy/astropy/issues/11066
         for q in (geom.pix_id, geom.pix_x, geom.pix_y, geom.pix_area):
-            if hasattr(q, "__dict__"):
-                if "info" in q.__dict__:
-                    del q.__dict__["info"]
+            if hasattr(q, "__dict__") and "info" in q.__dict__:
+                del q.__dict__["info"]
 
         return t
 
@@ -795,15 +795,8 @@ class CameraGeometry:
 
     def __repr__(self):
         return (
-            "CameraGeometry(name='{name}', pix_type={pix_type}, "
-            "npix={npix}, cam_rot={camrot:.3f}, pix_rot={pixrot:.3f}, frame={frame})"
-        ).format(
-            name=self.name,
-            pix_type=self.pix_type,
-            npix=len(self.pix_id),
-            pixrot=self.pix_rotation,
-            camrot=self.cam_rotation,
-            frame=self.frame,
+            f"CameraGeometry(name='{self.name}', pix_type={self.pix_type}, "
+            f"npix={len(self.pix_id)}, cam_rot={self.cam_rotation:.3f}, pix_rot={self.pix_rotation:.3f}, frame={self.frame})"
         )
 
     def __str__(self):
@@ -990,9 +983,9 @@ class CameraGeometry:
     def info(self, printer=print):
         """print detailed info about this camera"""
         printer(f'CameraGeometry: "{self}"')
-        printer("   - num-pixels: {}".format(len(self.pix_id)))
+        printer(f"   - num-pixels: {len(self.pix_id)}")
         printer(f"   - pixel-type: {self.pix_type}")
-        printer("   - sensitive-area: {}".format(self.pix_area.sum()))
+        printer(f"   - sensitive-area: {self.pix_area.sum()}")
         printer(f"   - pix-rotation: {self.pix_rotation}")
         printer(f"   - cam-rotation: {self.cam_rotation}")
 

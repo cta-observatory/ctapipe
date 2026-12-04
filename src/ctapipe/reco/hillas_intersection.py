@@ -172,24 +172,22 @@ class HillasIntersection(HillasGeometryReconstructor):
         # stereoscopy needs at least two telescopes
         if len(hillas_dict) < 2:
             raise TooFewTelescopesException(
-                "need at least two telescopes, have {}".format(len(hillas_dict))
+                f"need at least two telescopes, have {len(hillas_dict)}"
             )
 
         # check for np.nan or 0 width's as these screw up weights
-        if any([np.isnan(h.width.value) for h in hillas_dict.values()]):
+        if any(np.isnan(h.width.value) for h in hillas_dict.values()):
             raise InvalidWidthException(
                 "A HillasContainer contains an ellipse of width==np.nan"
             )
 
-        if any([h.width.value == 0 for h in hillas_dict.values()]):
+        if any(h.width.value == 0 for h in hillas_dict.values()):
             raise InvalidWidthException(
                 "A HillasContainer contains an ellipse of width==0"
             )
 
         if telescopes_pointings is None:
-            telescopes_pointings = {
-                tel_id: array_pointing for tel_id in hillas_dict.keys()
-            }
+            telescopes_pointings = dict.fromkeys(hillas_dict.keys(), array_pointing)
 
         tilted_frame = TiltedGroundFrame(pointing_direction=array_pointing)
         grd_coord = self.subarray.tel_coords
@@ -210,6 +208,7 @@ class HillasIntersection(HillasGeometryReconstructor):
         nom_frame = NominalFrame(origin=array_pointing)
 
         hillas_dict_mod = {}
+        telescopes = []
 
         for tel_id, hillas in hillas_dict.items():
             telescope_frame = TelescopeFrame(
@@ -230,6 +229,7 @@ class HillasIntersection(HillasGeometryReconstructor):
                 length=hillas.length,
                 intensity=hillas.intensity,
             )
+            telescopes.append(tel_id)
 
         src_fov_lon, src_fov_lat, err_fov_lon, err_fov_lat = self.reconstruct_nominal(
             hillas_dict_mod
@@ -276,7 +276,7 @@ class HillasIntersection(HillasGeometryReconstructor):
             core_tilted_y=tilt.y,
             core_tilted_uncert_x=u.Quantity(core_err_x, u.m),
             core_tilted_uncert_y=u.Quantity(core_err_y, u.m),
-            telescopes=[h for h in hillas_dict_mod.keys()],
+            telescopes=telescopes,
             average_intensity=np.mean([h.intensity for h in hillas_dict_mod.values()]),
             is_valid=True,
             alt_uncert=src_error.to(u.rad),
@@ -310,31 +310,27 @@ class HillasIntersection(HillasGeometryReconstructor):
         hillas_pairs = list(combos)
 
         # Copy parameters we need to a numpy array to speed things up
-        h1 = list(
-            map(
-                lambda h: [
-                    h[0].psi.to_value(u.rad),
-                    h[0].fov_lon.to_value(u.rad),
-                    h[0].fov_lat.to_value(u.rad),
-                    h[0].intensity,
-                ],
-                hillas_pairs,
-            )
-        )
+        h1 = [
+            [
+                h[0].psi.to_value(u.rad),
+                h[0].fov_lon.to_value(u.rad),
+                h[0].fov_lat.to_value(u.rad),
+                h[0].intensity,
+            ]
+            for h in hillas_pairs
+        ]
         h1 = np.array(h1)
         h1 = np.transpose(h1)
 
-        h2 = list(
-            map(
-                lambda h: [
-                    h[1].psi.to_value(u.rad),
-                    h[1].fov_lon.to_value(u.rad),
-                    h[1].fov_lat.to_value(u.rad),
-                    h[1].intensity,
-                ],
-                hillas_pairs,
-            )
-        )
+        h2 = [
+            [
+                h[1].psi.to_value(u.rad),
+                h[1].fov_lon.to_value(u.rad),
+                h[1].fov_lat.to_value(u.rad),
+                h[1].intensity,
+            ]
+            for h in hillas_pairs
+        ]
         h2 = np.array(h2)
         h2 = np.transpose(h2)
 
@@ -377,12 +373,12 @@ class HillasIntersection(HillasGeometryReconstructor):
         if len(hillas_parameters) < 2:
             return (np.nan, np.nan, np.nan, np.nan)  # Throw away events with < 2 images
 
-        hill_list = list()
-        tx = list()
-        ty = list()
+        hill_list = []
+        tx = []
+        ty = []
 
         # Need to loop here as dict is unordered
-        for tel in hillas_parameters.keys():
+        for tel in hillas_parameters:
             hill_list.append(hillas_parameters[tel])
             tx.append(tel_x[tel])
             ty.append(tel_y[tel])
@@ -402,15 +398,11 @@ class HillasIntersection(HillasGeometryReconstructor):
         tel_y = np.array(ty)
 
         # Copy parameters we need to a numpy array to speed things up
-        hillas1 = map(
-            lambda h: [h[0].psi.to_value(u.rad), h[0].intensity], hillas_pairs
-        )
+        hillas1 = ([h[0].psi.to_value(u.rad), h[0].intensity] for h in hillas_pairs)
         hillas1 = np.array(list(hillas1))
         hillas1 = np.transpose(hillas1)
 
-        hillas2 = map(
-            lambda h: [h[1].psi.to_value(u.rad), h[1].intensity], hillas_pairs
-        )
+        hillas2 = ([h[1].psi.to_value(u.rad), h[1].intensity] for h in hillas_pairs)
         hillas2 = np.array(list(hillas2))
         hillas2 = np.transpose(hillas2)
 
@@ -463,15 +455,15 @@ class HillasIntersection(HillasGeometryReconstructor):
         float:
             Estimated depth of shower maximum
         """
-        cog_x = list()
-        cog_y = list()
-        amp = list()
+        cog_x = []
+        cog_y = []
+        amp = []
 
-        tx = list()
-        ty = list()
+        tx = []
+        ty = []
 
         # Loops over telescopes in event
-        for tel in hillas_parameters.keys():
+        for tel in hillas_parameters:
             cog_x.append(hillas_parameters[tel].fov_lon.to_value(u.rad))
             cog_y.append(hillas_parameters[tel].fov_lat.to_value(u.rad))
             amp.append(hillas_parameters[tel].intensity)

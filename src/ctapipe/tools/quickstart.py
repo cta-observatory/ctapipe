@@ -140,7 +140,7 @@ class QuickStartTool(Tool):
         config=True
     )
 
-    aliases = {
+    aliases = {  # noqa: RUF012
         ("d", "workdir"): "QuickStartTool.workdir",
         ("n", "name"): "QuickStartTool.contact_name",
         ("e", "email"): "QuickStartTool.contact_email",

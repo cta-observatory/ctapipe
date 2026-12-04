@@ -15,7 +15,7 @@ from ..io import EventSource
 from ..io.datalevels import DataLevel
 from ..visualization import CameraDisplay
 
-__all__ = ["ImagePlotter", "DisplayDL1Calib"]
+__all__ = ["DisplayDL1Calib", "ImagePlotter"]
 
 
 class ImagePlotter(Component):
@@ -137,9 +137,7 @@ class ImagePlotter(Component):
         self.c_peak_time.set_limits_minmax(t_chargemax - 5, t_chargemax + 5)
 
         self.fig.suptitle(
-            "event_index={}  event_id={}  tel_id={}".format(
-                event.count, event.index.event_id, tel_id
-            )
+            f"event_index={event.count}  event_id={event.index.event_id}  tel_id={tel_id}"
         )
 
         if self.display:
@@ -171,7 +169,7 @@ class DisplayDL1Calib(Tool):
         help="Telescope to view. Set to None to display all telescopes.",
     ).tag(config=True)
 
-    aliases = {
+    aliases = {  # noqa: RUF012
         ("i", "input"): "EventSource.input_url",
         ("m", "max-events"): "EventSource.max_events",
         ("t", "telescope"): "DisplayDL1Calib.telescope",

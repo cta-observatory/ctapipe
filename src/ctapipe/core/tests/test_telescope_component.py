@@ -104,7 +104,7 @@ def test_telescope_parameter_patterns(mock_subarray):
 
     # single value allowed (converted to ("default","",val) )
     comp.tel_param = 4.5
-    assert list(comp.tel_param)[0][2] == 4.5
+    assert next(iter(comp.tel_param))[2] == 4.5
 
     comp.tel_param = [("type", "*", 1.0), ("type", "*LSTCam", 16.0), ("id", 16, 10.0)]
 
@@ -148,9 +148,8 @@ def test_telescope_parameter_path(mock_subarray, tmp_path):
                 ("type", "LST_LST_LSTCam", "/does/not/exist"),
             ]
 
-    with tempfile.TemporaryDirectory() as d:
-        with pytest.raises(TraitError):
-            c.path = d
+    with tempfile.TemporaryDirectory() as d, pytest.raises(TraitError):
+        c.path = d
 
     # test with none default:
     class SomeComponent(TelescopeComponent):

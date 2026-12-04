@@ -116,7 +116,9 @@ def test_unit_propagation(table_class):
 
     import astropy.units as u
 
-    table = table_class(dict(x=np.arange(11) * u.cm, E=np.linspace(-2, 2, 11) * u.TeV))
+    table = table_class(
+        {"x": np.arange(11) * u.cm, "E": np.linspace(-2, 2, 11) * u.TeV}
+    )
     features = [
         ("x2", "x**2"),
         ("E_per_area", "E/x**2"),
@@ -135,7 +137,9 @@ def test_input_output_class(table_class):
 
     import astropy.units as u
 
-    table = table_class(dict(x=np.arange(11) * u.cm, E=np.linspace(-2, 2, 11) * u.TeV))
+    table = table_class(
+        {"x": np.arange(11) * u.cm, "E": np.linspace(-2, 2, 11) * u.TeV}
+    )
     features = [
         ("x2", "x**2"),
         ("E_per_area", "E/x**2"),

@@ -7,6 +7,7 @@ from abc import abstractmethod
 from enum import Enum, StrEnum, auto, unique
 from functools import cached_property
 from pathlib import Path
+from typing import ClassVar
 
 import astropy.units as u
 import numpy as np
@@ -38,13 +39,13 @@ from .warnings import warn_from_name
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "OpticsDescription",
-    "FocalLengthKind",
-    "PSFModel",
     "ComaPSFModel",
-    "ZernikePSFModel",
+    "FocalLengthKind",
     "MirrorDescription",
     "MirrorFacetShape",
+    "OpticsDescription",
+    "PSFModel",
+    "ZernikePSFModel",
 ]
 
 
@@ -328,23 +329,23 @@ class OpticsDescription:
 
     #: Version of the legacy, per-subarray optics table
     CURRENT_TAB_VERSION = "4.0"
-    COMPATIBLE_VERSIONS = {"4.0"}
+    COMPATIBLE_VERSIONS: ClassVar = {"4.0"}
 
     #: Version for the new, per-telescope table that will allow describing
     #: mirror facets in the future
     CURRENT_TEL_TAB_VERSION = "2.0"
-    COMPATIBLE_TEL_TAB_VERSIONS = {"1.0", "2.0"}
+    COMPATIBLE_TEL_TAB_VERSIONS: ClassVar = {"1.0", "2.0"}
 
     __slots__ = (
-        "name",
-        "size_type",
         "effective_focal_length",
         "equivalent_focal_length",
         "mirror_area",
-        "n_mirrors",
-        "n_mirror_tiles",
-        "reflector_shape",
         "mirror_description",
+        "n_mirror_tiles",
+        "n_mirrors",
+        "name",
+        "reflector_shape",
+        "size_type",
     )
 
     @u.quantity_input(
@@ -679,8 +680,6 @@ class PSFModel(TelescopeComponent):
         psf : np.ndarray
             value of the PSF at the specified location with the specified position of the point source
         """
-
-        pass
 
 
 def _cartesian_to_polar(x, y):

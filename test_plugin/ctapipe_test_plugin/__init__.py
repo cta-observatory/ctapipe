@@ -80,8 +80,8 @@ class PluginEventSource(EventSource):
     is_simulation = False
     datalevels = (DataLevel.DL1_IMAGES,)
     subarray = subarray
-    observation_blocks = {1: ObservationBlockContainer(obs_id=1)}
-    scheduling_blocks = {1: SchedulingBlockContainer(sb_id=1)}
+    observation_blocks = {1: ObservationBlockContainer(obs_id=1)}  # noqa: RUF012
+    scheduling_blocks = {1: SchedulingBlockContainer(sb_id=1)}  # noqa: RUF012
 
     @classmethod
     def is_compatible(cls, path):

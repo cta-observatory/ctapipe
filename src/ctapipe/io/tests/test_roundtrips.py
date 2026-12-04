@@ -16,16 +16,18 @@ def r1_file(tmp_path_factory, prod5_gamma_simtel_path, south_site_config):
     #
     r1_path = outdir / "events.r1.h5"
 
-    with EventSource(prod5_gamma_simtel_path) as source:
-        with DataWriter(
+    with (
+        EventSource(prod5_gamma_simtel_path) as source,
+        DataWriter(
             source,
             output_path=r1_path,
             write_r1_waveforms=True,
             write_dl1_parameters=False,
             config=south_site_config,
-        ) as writer:
-            for event in source:
-                writer(event)
+        ) as writer,
+    ):
+        for event in source:
+            writer(event)
 
     return r1_path
 

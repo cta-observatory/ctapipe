@@ -13,21 +13,21 @@ image size and just set unclean pixels to 0 or similar, use
 """
 
 __all__ = [
-    "tailcuts_clean",
+    "FACTImageCleaner",
+    "ImageCleaner",
+    "MARSImageCleaner",
+    "NSBImageCleaner",
+    "TailcutsImageCleaner",
+    "TimeConstrainedImageCleaner",
+    "apply_time_average_cleaning",
+    "apply_time_delta_cleaning",
     "bright_cleaning",
     "dilate",
-    "mars_cleaning_1st_pass",
     "fact_image_cleaning",
-    "apply_time_delta_cleaning",
-    "apply_time_average_cleaning",
-    "time_constrained_clean",
+    "mars_cleaning_1st_pass",
     "nsb_image_cleaning",
-    "ImageCleaner",
-    "TailcutsImageCleaner",
-    "NSBImageCleaner",
-    "MARSImageCleaner",
-    "FACTImageCleaner",
-    "TimeConstrainedImageCleaner",
+    "tailcuts_clean",
+    "time_constrained_clean",
 ]
 
 from abc import abstractmethod
@@ -674,7 +674,6 @@ class ImageCleaner(TelescopeComponent):
         np.ndarray
             boolean mask of pixels passing cleaning
         """
-        pass
 
 
 class TailcutsImageCleaner(ImageCleaner):

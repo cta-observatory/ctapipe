@@ -12,7 +12,7 @@ from ..containers import ReconstructedGeometryContainer, SimulatedShowerContaine
 from .ground_frames import GroundFrame, TiltedGroundFrame
 from .utils import altaz_to_righthanded_cartesian
 
-__all__ = ["shower_impact_distance", "impact_distance"]
+__all__ = ["impact_distance", "shower_impact_distance"]
 
 
 def impact_distance(point: np.ndarray, direction: np.ndarray, test_points: np.ndarray):

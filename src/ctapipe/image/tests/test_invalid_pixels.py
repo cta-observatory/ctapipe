@@ -20,7 +20,7 @@ def test_neighbor_average(prod5_gamma_simtel_path):
     broken_pixels[:, np.nonzero(border)[0][0]] = True
     broken_pixels[:, np.nonzero(~border)[0][0]] = True
 
-    image = np.ones((geometry.n_pixels))
+    image = np.ones(geometry.n_pixels)
     image[broken_pixels[0]] = 9999
     peak_time = np.full(geometry.n_pixels, 20.0)
     peak_time[broken_pixels[0]] = -1

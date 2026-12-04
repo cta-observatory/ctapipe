@@ -358,9 +358,8 @@ class TelescopeParameter(List):
             if command not in ["type", "id"]:
                 raise TraitError("command must be one of: 'type', 'id'")
 
-            if command == "type":
-                if not isinstance(arg, str):
-                    raise TraitError("'type' argument should be a string")
+            if command == "type" and not isinstance(arg, str):
+                raise TraitError("'type' argument should be a string")
 
             if command == "id":
                 try:

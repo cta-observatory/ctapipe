@@ -5,6 +5,8 @@ the astropy.coordinates framework. This module defines transformations
 for ground based cartesian and planar systems.
 """
 
+from typing import ClassVar
+
 import astropy.units as u
 import numpy as np
 from astropy.coordinates import (
@@ -22,10 +24,10 @@ from astropy.coordinates import (
 from astropy.units.quantity import Quantity
 
 __all__ = [
+    "EastingNorthingFrame",
     "GroundFrame",
     "TiltedGroundFrame",
     "project_to_ground",
-    "EastingNorthingFrame",
 ]
 
 
@@ -114,7 +116,7 @@ class EastingNorthingFrame(BaseCoordinateFrame):
     default_representation = CartesianRepresentation
     reference_location = EarthLocationAttribute()
 
-    frame_specific_representation_info = {
+    frame_specific_representation_info: ClassVar = {
         CartesianRepresentation: [
             RepresentationMapping("x", "easting"),
             RepresentationMapping("y", "northing"),

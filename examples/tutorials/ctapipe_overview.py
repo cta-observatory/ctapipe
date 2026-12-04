@@ -9,9 +9,10 @@ Updated since to stay compatible with current ctapipe.
 """
 
 import os
-import tempfile
 import timeit
 from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import astropy.units as u
 import matplotlib.pyplot as plt
@@ -143,9 +144,7 @@ with EventSource(input_url, max_events=5) as source:
 
     for event in source:
         print(
-            "Id: {}, E = {:1.3f}, Telescopes: {}".format(
-                event.count, event.simulation.shower.energy, len(event.tel)
-            )
+            f"Id: {event.count}, E = {event.simulation.shower.energy:1.3f}, Telescopes: {len(event.tel)}"
         )
 
 ###############################################################################
@@ -364,7 +363,8 @@ writer_config = Config(
 )
 
 input_url = get_dataset_path("gamma_prod5.simtel.zst")
-f = tempfile.NamedTemporaryFile(suffix=".hdf5")
+output_dir = TemporaryDirectory()
+output_path = Path(output_dir.name) / "events.hdf5"
 
 with EventSource(input_url) as source:
     calibrator = CameraCalibrator(subarray=source.subarray)
@@ -375,7 +375,11 @@ with EventSource(input_url) as source:
     horizon_frame = AltAz()
 
     with DataWriter(
-        source, output_path=f.name, overwrite=True, write_dl2=True, config=writer_config
+        source,
+        output_path=output_path,
+        overwrite=True,
+        write_dl2=True,
+        config=writer_config,
     ) as writer:
         for event in source:
             energy = event.simulation.shower.energy
@@ -389,12 +393,12 @@ with EventSource(input_url) as source:
 
             stereo = event.dl2.geometry["HillasReconstructor"]
             if stereo.is_valid:
-                print("  Alt: {:.2f}°".format(stereo.alt.deg))
-                print("  Az: {:.2f}°".format(stereo.az.deg))
-                print("  Hmax: {:.0f}".format(stereo.h_max))
-                print("  CoreX: {:.1f}".format(stereo.core_x))
-                print("  CoreY: {:.1f}".format(stereo.core_y))
-                print("  Multiplicity: {:d}".format(len(stereo.telescopes)))
+                print(f"  Alt: {stereo.alt.deg:.2f}°")
+                print(f"  Az: {stereo.az.deg:.2f}°")
+                print(f"  Hmax: {stereo.h_max:.0f}")
+                print(f"  CoreX: {stereo.core_x:.1f}")
+                print(f"  CoreY: {stereo.core_y:.1f}")
+                print(f"  Multiplicity: {len(stereo.telescopes):d}")
 
             # save a nice event for plotting later
             if event.count == 3:
@@ -407,14 +411,13 @@ with EventSource(input_url) as source:
 # The validated CTAO data-product metadata can be read directly from the file.
 # You can equivalently inspect it with ``ctapipe-fileinfo``.
 
-metadata = read_ctao_metadata(f.name)
+metadata = read_ctao_metadata(output_path)
 print("Data product metadata:")
 print(metadata.model_dump_json(indent=2))
 
 ###############################################################################
-loader = TableLoader(f.name)
-
-events = loader.read_subarray_events()
+with TableLoader(output_path) as loader:
+    events = loader.read_subarray_events()
 
 ###############################################################################
 theta = angular_separation(
@@ -471,13 +474,12 @@ plt.legend()
 # ^^^^^^^^^^^^^^^^^^^^^^^^
 #
 
-loader = TableLoader(f.name)
+with TableLoader(output_path) as loader:
+    dl1_table = loader.read_telescope_events(
+        ["LST_LST_LSTCam"], dl2=False, true_parameters=False
+    )
 
-dl1_table = loader.read_telescope_events(
-    ["LST_LST_LSTCam"],
-    dl2=False,
-    true_parameters=False,
-)
+output_dir.cleanup()
 
 ###############################################################################
 plt.scatter(
@@ -523,7 +525,7 @@ None
 # Find all groups of pixels, that survived the cleaning
 
 
-geometry = loader.subarray.tel[1].camera.geometry
+geometry = source.subarray.tel[1].camera.geometry
 
 
 ###############################################################################

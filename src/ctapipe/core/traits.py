@@ -23,31 +23,31 @@ __all__ = [
     # Implemented here
     "AstroQuantity",
     "AstroTime",
-    "BoolTelescopeParameter",
-    "IntTelescopeParameter",
-    "FloatTelescopeParameter",
-    "classes_with_traits",
-    "create_class_enum_trait",
-    "has_traits",
-    # imported from traitlets
-    "Path",
     "Bool",
+    "BoolTelescopeParameter",
+    "CInt",
     "CRegExp",
     "CaselessStrEnum",
-    "CInt",
     "Dict",
     "Enum",
     "Float",
+    "FloatTelescopeParameter",
     "Int",
+    "IntTelescopeParameter",
+    "Integer",
     "List",
+    "NoneDefaultNotAllowedWarning",
+    # imported from traitlets
+    "Path",
     "Set",
     "TraitError",
     "Tuple",
     "Unicode",
+    "classes_with_traits",
+    "create_class_enum_trait",
     "flag",
+    "has_traits",
     "observe",
-    "Integer",
-    "NoneDefaultNotAllowedWarning",
 ]
 
 import logging
@@ -301,7 +301,7 @@ class Path(TraitType):
         return value
 
 
-def create_class_enum_trait(base_class, default_value, help=None, allow_none=False):
+def create_class_enum_trait(base_class, default_value, doc=None, allow_none=False):
     """create a configurable CaselessStrEnum traitlet from baseclass
 
     the enumeration should contain all names of non_abstract_children()
@@ -310,8 +310,8 @@ def create_class_enum_trait(base_class, default_value, help=None, allow_none=Fal
 
     default must be specified and must be the name of one child-class
     """
-    if help is None:
-        help = "{} to use.".format(base_class.__name__)
+    if doc is None:
+        doc = f"{base_class.__name__} to use."
 
     choices = [cls.__name__ for cls in non_abstract_children(base_class)]
 
@@ -321,7 +321,7 @@ def create_class_enum_trait(base_class, default_value, help=None, allow_none=Fal
     return CaselessStrEnum(
         choices,
         default_value=default_value,
-        help=help,
+        help=doc,
         allow_none=allow_none,
     ).tag(config=True)
 
@@ -443,7 +443,9 @@ def classes_with_traits(base_class):
                 for component in classes:
                     with_traits.extend(classes_with_traits(component))
             except Exception:
-                pass
+                logger.debug(
+                    "Could not collect subcomponents of %s", cls, exc_info=True
+                )
 
     return with_traits
 

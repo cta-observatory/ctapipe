@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Functions to help adapt internal ctapipe data to astropy formats and conventions
 """
@@ -25,7 +24,7 @@ from .tableio import (
     TimeColumnTransform,
 )
 
-__all__ = ["read_table", "write_table", "join_allow_empty"]
+__all__ = ["join_allow_empty", "read_table", "write_table"]
 
 
 def read_table(

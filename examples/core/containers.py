@@ -119,7 +119,7 @@ ev.tel[42] = TelContainer()
 
 ######################################################################
 # because we are using a default_factory to handle mutable defaults, the images are actually different:
-ev.tel[42].image is ev.tel[32]
+print(ev.tel[42].image is ev.tel[5].image)
 
 
 ######################################################################

@@ -89,8 +89,6 @@ class ExampleComponent(Component):
 class ExampleSubclass1(ExampleComponent):
     """a subclass of ExampleComponent"""
 
-    pass
-
 
 class ExampleSubclass2(ExampleComponent):
     """Another ExampleComponent"""
@@ -136,13 +134,15 @@ def test_component_kwarg_setting():
         comp = ExampleComponent(param="badvalue")
 
     # Invalid traitlet
-    with pytest.raises(TraitError):
-        # the current traitlets version already warns about this
-        # will be raising an error in the future, but we want the error
-        # now, filter the warning here to not clutter the log
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=DeprecationWarning)
-            comp = ExampleComponent(incorrect="wrong")
+    # the current traitlets version already warns about this
+    # will be raising an error in the future, but we want the error
+    # now, filter the warning here to not clutter the log
+    with (
+        pytest.raises(TraitError),
+        warnings.catch_warnings(),
+    ):
+        warnings.simplefilter("ignore", category=DeprecationWarning)
+        comp = ExampleComponent(incorrect="wrong")
 
 
 def test_help():
@@ -269,14 +269,16 @@ def test_extra_config():
 
 def test_unknown_traitlet_raises():
     """check that setting an incorrect trait raises an exception"""
-    with pytest.raises(TraitError):
-        # the current traitlets version already warns about this
-        # will be raising an error in the future, but we want the error
-        # now, filter the warning here to not clutter the log
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=DeprecationWarning)
+    # the current traitlets version already warns about this
+    # will be raising an error in the future, but we want the error
+    # now, filter the warning here to not clutter the log
+    with (
+        pytest.raises(TraitError),
+        warnings.catch_warnings(),
+    ):
+        warnings.simplefilter("ignore", category=DeprecationWarning)
 
-            ExampleSubclass1(extra=229.0)
+        ExampleSubclass1(extra=229.0)
 
 
 def test_extra_config_missing():

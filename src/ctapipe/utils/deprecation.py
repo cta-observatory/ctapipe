@@ -5,8 +5,8 @@ import astropy.utils
 __all__ = [
     "CTAPipeDeprecationWarning",
     "deprecated",
-    "deprecated_renamed_argument",
     "deprecated_attribute",
+    "deprecated_renamed_argument",
 ]
 
 

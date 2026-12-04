@@ -74,7 +74,7 @@ class AdvancedComponent(Component):
 
     @observe("outfile")
     def on_outfile_changed(self, change):
-        self.log.warning("Outfile was changed to '{}'".format(change))
+        self.log.warning("Outfile was changed to %s", change)
 
 
 class TelescopeWiseComponent(TelescopeComponent):
@@ -133,14 +133,14 @@ TelescopeWiseComponent(subarray=subarray)
 class MyTool(Tool):
     name = "mytool"
     description = "do some things and stuff"
-    aliases = dict(
-        infile="AdvancedComponent.infile",
-        outfile="AdvancedComponent.outfile",
-        iterations="MyTool.iterations",
-    )
+    aliases = {  # noqa: RUF012
+        "infile": "AdvancedComponent.infile",
+        "outfile": "AdvancedComponent.outfile",
+        "iterations": "MyTool.iterations",
+    }
 
     # Which classes are registered for configuration
-    classes = [
+    classes = [  # noqa: RUF012
         MyComponent,
         AdvancedComponent,
         SecondaryMyComponent,
@@ -159,9 +159,9 @@ class MyTool(Tool):
         self.advanced = AdvancedComponent(parent=self)
 
     def start(self):
-        self.log.info("Performing {} iterations...".format(self.iterations))
+        self.log.info("Performing %d iterations...", self.iterations)
         for ii in range(self.iterations):
-            self.log.info("ITERATION {}".format(ii))
+            self.log.info("ITERATION %d", ii)
             self.comp.do_thing()
             self.comp2.do_thing()
             sleep(0.1)

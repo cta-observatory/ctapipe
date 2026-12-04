@@ -1,12 +1,13 @@
 import logging
 import warnings
 from collections import defaultdict
+from collections.abc import Callable
 from enum import Enum, auto
 from functools import partial
 from inspect import isclass
 from pprint import pformat
 from textwrap import dedent, wrap
-from typing import Any, Callable, Self, Type, overload
+from typing import Any, Self, overload
 
 import numpy as np
 from astropy.units import Quantity, Unit, UnitBase, UnitConversionError
@@ -102,11 +103,11 @@ class Field[T]:
         default: None = None,
         description: str = "",
         *,
-        default_factory: Type[T] | Callable[[], T],
+        default_factory: type[T] | Callable[[], T],
         unit: None = None,
         ucd: Any = None,
         dtype: None = None,
-        type: Type[T] | None = None,
+        type: type[T] | None = None,
         ndim: None = None,
         allow_none: bool = False,
         max_length: None = None,
@@ -120,7 +121,7 @@ class Field[T]:
         default: T1,
         description: str = "",
         *,
-        type: Type[T2],
+        type: type[T2],
         unit: None = None,
         ucd: Any = None,
         dtype: None = None,
@@ -172,7 +173,7 @@ class Field[T]:
         default=None,
         description="",
         *,
-        default_factory: Type[T] | Callable[[], T] | None = None,
+        default_factory: type[T] | Callable[[], T] | None = None,
         unit=None,
         ucd=None,
         dtype=None,
@@ -206,10 +207,10 @@ class Field[T]:
 
     # 2. access via instance, both arguments present
     @overload
-    def __get__(self, instance: "Container", owner: "Type[Container]") -> T: ...
+    def __get__(self, instance: "Container", owner: "type[Container]") -> T: ...
 
     def __get__(
-        self, instance: "Container | None", owner: "Type[Container]"
+        self, instance: "Container | None", owner: "type[Container]"
     ) -> T | Self:
         raise NotImplementedError(
             f"Fields should only be used with Containers ({instance, owner})"
@@ -333,13 +334,10 @@ class Field[T]:
                     f"{value.dtype}, should have dtype"
                     f" {self.dtype}"
                 )
-        else:
-            # not a numpy array
-            if self.dtype is not None:
-                if not isinstance(value, self.dtype.type):
-                    raise FieldValidationError(
-                        f"{errorstr} Should have numpy dtype {self.dtype}"
-                    )
+        elif self.dtype is not None and not isinstance(value, self.dtype.type):
+            raise FieldValidationError(
+                f"{errorstr} Should have numpy dtype {self.dtype}"
+            )
 
 
 class DeprecatedField(Field):
@@ -487,17 +485,20 @@ class Container(metaclass=ContainerMeta):
     def items(self, add_prefix=False):
         """Generator over (key, value) pairs for the items"""
         if not add_prefix or self.prefix == "":
-            return ((k, getattr(self, k)) for k in self.fields.keys())
+            return ((k, getattr(self, k)) for k in self.fields)
 
-        return ((self.prefix + "_" + k, getattr(self, k)) for k in self.fields.keys())
+        return ((self.prefix + "_" + k, getattr(self, k)) for k in self.fields)
 
-    def keys(self):
-        """Get the keys of the container"""
-        return self.fields.keys()
+    def keys(self, add_prefix=False):
+        """Get field names, optionally prepending the container's nonempty prefix."""
+        if not add_prefix or self.prefix == "":
+            return self.fields.keys()
+
+        return (self.prefix + "_" + k for k in self.fields)
 
     def values(self):
         """Get the values of the container"""
-        return (getattr(self, k) for k in self.fields.keys())
+        return (getattr(self, k) for k in self.fields)
 
     def as_dict(self, recursive=False, flatten=False, add_prefix=False, add_key=False):
         """
@@ -518,14 +519,14 @@ class Container(metaclass=ContainerMeta):
         if not recursive:
             return dict(self.items(add_prefix=add_prefix))
 
-        kwargs = dict(
-            recursive=recursive,
-            add_prefix=add_prefix,
-            flatten=flatten,
-            add_key=add_key,
-        )
+        kwargs = {
+            "recursive": recursive,
+            "add_prefix": add_prefix,
+            "flatten": flatten,
+            "add_key": add_key,
+        }
 
-        d = dict()
+        d = {}
         for key, val in self.items(add_prefix=add_prefix):
             if isinstance(val, Container | Map):
                 if flatten:
@@ -557,21 +558,21 @@ class Container(metaclass=ContainerMeta):
         update more than one parameter at once (e.g. ``update(x=3,y=4)``
         or ``update(**dict_of_values)``)
         """
-        for key in values:
-            self[key] = values[key]
+        for key, value in values.items():
+            self[key] = value
 
     def __str__(self):
         return pformat(self.as_dict(recursive=True))
 
     def __repr__(self):
-        text = ["{}.{}:".format(type(self).__module__, type(self).__name__)]
+        text = [f"{type(self).__module__}.{type(self).__name__}:"]
         for name, item in self.fields.items():
             extra = ""
             if isinstance(getattr(self, name), Container):
                 extra = ".*"
             if isinstance(getattr(self, name), Map):
                 extra = "[*]"
-            desc = "{:>30s}: {}".format(name + extra, str(item))
+            desc = f"{name + extra:>30s}: {item!s}"
             lines = wrap(desc, 80, subsequent_indent=" " * 32)
             text.extend(lines)
         return "\n".join(text)
@@ -606,9 +607,9 @@ class Map[K, V](defaultdict[K, V]):
         if not recursive:
             return dict(self.items())
         else:
-            d = dict()
+            d = {}
             for key, val in self.items():
-                if isinstance(val, Container) or isinstance(val, Map):
+                if isinstance(val, (Container, Map)):
                     if flatten:
                         d.update(
                             {

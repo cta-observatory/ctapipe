@@ -9,10 +9,10 @@ from ..core.env import CTAPIPE_DISABLE_NUMBA_CACHE
 __all__ = [
     "arg_n_largest",
     "arg_n_largest_gu",
-    "n_largest",
     "descriptive_statistics",
-    "skewness",
     "kurtosis",
+    "n_largest",
+    "skewness",
 ]
 
 

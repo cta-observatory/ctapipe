@@ -111,9 +111,9 @@ def test_utf8_max_max_len():
     assert encode_utf8_max_len("hello", 4) == b"hell"
 
     # each of these is 2 bytes
-    assert encode_utf8_max_len("αβ", 4) == "αβ".encode("utf-8")
-    assert encode_utf8_max_len("αβγ", 4) == "αβ".encode("utf-8")
-    assert encode_utf8_max_len("αβγ", 3) == "α".encode("utf-8")
+    assert encode_utf8_max_len("αβ", 4) == "αβ".encode()
+    assert encode_utf8_max_len("αβγ", 4) == "αβ".encode()
+    assert encode_utf8_max_len("αβγ", 3) == "α".encode()
 
     emoji = "foo \N{FACE WITH MEDICAL MASK}"
     assert encode_utf8_max_len(emoji, 8) == emoji.encode("utf-8")
@@ -132,7 +132,7 @@ def test_string_transform():
     assert np.all(trafo(strings) == np.array([b"foo", b"bar"]))
 
     assert trafo.inverse(b"hello") == "hello"
-    assert trafo.inverse("α".encode("utf-8")) == "α"
+    assert trafo.inverse("α".encode()) == "α"
 
     nonascii = np.array(["αβßä", "abc"])
     assert np.all(trafo.inverse(trafo(nonascii)) == nonascii)
@@ -145,4 +145,4 @@ def test_string_truncated():
     assert trafo("hello world") == b"hello"
 
     # 6 bytes, make sure we only write valid utf-8
-    assert trafo("ααα") == "αα".encode("utf-8")
+    assert trafo("ααα") == "αα".encode()

@@ -95,7 +95,7 @@ class EventSelectionOptimizer(Tool):
         help="The cut optimization algorithm to be used.",
     ).tag(config=True)
 
-    aliases = {
+    aliases = {  # noqa: RUF012
         ("g", "gamma-file"): "EventSelectionOptimizer.gamma_file",
         ("p", "proton-file"): "EventSelectionOptimizer.proton_file",
         ("e", "electron-file"): "EventSelectionOptimizer.electron_file",
@@ -146,7 +146,7 @@ class EventSelectionOptimizer(Tool):
         """
         Load events and optimize g/h (and theta) cuts.
         """
-        reduced_events = dict()
+        reduced_events = {}
         for particle_type, loader in self.event_loaders.items():
             self.log.info("Loading %s from '%s'", particle_type, loader.file)
 
@@ -175,36 +175,33 @@ class EventSelectionOptimizer(Tool):
         self.signal_events = reduced_events["gammas"]
 
         if not self.optimizer.needs_background:
-            self.log.debug("Loaded %d gammas" % reduced_events["gammas_count"])
-            self.log.debug("Keeping %d gammas" % len(reduced_events["gammas"]))
-            self.log.info("Optimizing cuts using %d signal" % len(self.signal_events))
+            self.log.debug("Loaded %d gammas", reduced_events["gammas_count"])
+            self.log.debug("Keeping %d gammas", len(reduced_events["gammas"]))
+            self.log.info("Optimizing cuts using %d signal", len(self.signal_events))
             self.background_events = None
         else:
-            if "electrons" not in reduced_events.keys():
+            if "electrons" not in reduced_events:
                 reduced_events["electrons"] = []
                 reduced_events["electrons_count"] = 0
             self.log.debug(
-                "Loaded %d gammas, %d protons, %d electrons"
-                % (
-                    reduced_events["gammas_count"],
-                    reduced_events["protons_count"],
-                    reduced_events["electrons_count"],
-                )
+                "Loaded %d gammas, %d protons, %d electrons",
+                reduced_events["gammas_count"],
+                reduced_events["protons_count"],
+                reduced_events["electrons_count"],
             )
             self.log.debug(
-                "Keeping %d gammas, %d protons, %d electrons"
-                % (
-                    len(reduced_events["gammas"]),
-                    len(reduced_events["protons"]),
-                    len(reduced_events["electrons"]),
-                )
+                "Keeping %d gammas, %d protons, %d electrons",
+                len(reduced_events["gammas"]),
+                len(reduced_events["protons"]),
+                len(reduced_events["electrons"]),
             )
             self.background_events = vstack(
                 [reduced_events["protons"], reduced_events["electrons"]]
             )
             self.log.info(
-                "Optimizing cuts using %d signal and %d background events"
-                % (len(self.signal_events), len(self.background_events)),
+                "Optimizing cuts using %d signal and %d background events",
+                len(self.signal_events),
+                len(self.background_events),
             )
 
         self.result = self.optimizer(
@@ -218,7 +215,7 @@ class EventSelectionOptimizer(Tool):
         """
         Write optimized cuts to the output file.
         """
-        self.log.info("Writing results to %s" % self.output_path)
+        self.log.info(f"Writing results to {self.output_path}")
         Provenance().add_output_file(self.output_path, role="Optimization Result")
         self.result.write(self.output_path, self.overwrite)
 

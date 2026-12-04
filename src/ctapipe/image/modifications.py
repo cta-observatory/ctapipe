@@ -283,7 +283,7 @@ class WaveformModifier(TelescopeComponent):
 
         self.event_type_filter = NoiseEventTypeFilter(parent=self)
 
-        self.total_noise = dict()
+        self.total_noise = {}
         # One key per tel_id, and each of them is an array of shape
         # [n_noise_realizations, ngains, npixels, nsamples]
 

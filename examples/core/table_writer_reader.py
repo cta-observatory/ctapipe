@@ -72,7 +72,7 @@ def create_stream(n_event):
 ######################################################################
 for data in create_stream(2):
     for key, val in data.items():
-        print("{}: {}, type : {}".format(key, val, type(val)))
+        print(f"{key}: {val}, type : {type(val)}")
 
 
 ######################################################################
@@ -91,7 +91,7 @@ try:
         for data in create_stream(10):
             h5_table.write("table", data)
             0 / 0
-except Exception as err:
+except ZeroDivisionError as err:
     print("FAILED:", err)
 print("Done")
 
@@ -113,9 +113,7 @@ print(os.listdir())
 #
 
 for i in range(2):
-    with HDF5TableWriter(
-        "container.h5", mode="w", group_name="data_{}".format(i)
-    ) as h5_table:
+    with HDF5TableWriter("container.h5", mode="w", group_name=f"data_{i}") as h5_table:
         for data in create_stream(10):
             h5_table.write("table", data)
 
@@ -131,9 +129,7 @@ os.remove("container.h5")
 #
 
 for i in range(2):
-    with HDF5TableWriter(
-        "container.h5", mode="a", group_name="data_{}".format(i)
-    ) as h5_table:
+    with HDF5TableWriter("container.h5", mode="a", group_name=f"data_{i}") as h5_table:
         for data in create_stream(10):
             h5_table.write("table", data)
 
@@ -149,7 +145,7 @@ try:
     with HDF5TableWriter("container.h5", mode="a", group_name="data_1") as h5_table:
         for data in create_stream(10):
             h5_table.write("table", data)
-except Exception as err:
+except tables.NodeError as err:
     print("Failed as expected:", err)
 
 
@@ -253,11 +249,11 @@ h5.close()
 
 
 def read(mode):
-    print("reading mode {}".format(mode))
+    print(f"reading mode {mode}")
 
     with HDF5TableReader("container.h5", mode=mode) as h5_table:
         for group_name in ["data_0/", "data_1/"]:
-            group_name = "/{}table".format(group_name)
+            group_name = f"/{group_name}table"
             print(group_name)
 
             for data in h5_table.read(group_name, VariousTypesContainer):

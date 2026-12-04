@@ -215,7 +215,7 @@ class HDF5MonitoringSource(MonitoringSource):
         ]
         # Check if all subarray descriptions are compatible
         if not SubarrayDescription.check_matching_subarrays(subarrays):
-            raise IOError("Incompatible subarray descriptions found in input files.")
+            raise OSError("Incompatible subarray descriptions found in input files.")
         # Set the subarray description
         self.subarray = subarrays[0]
 
@@ -242,7 +242,7 @@ class HDF5MonitoringSource(MonitoringSource):
             if self._is_simulation is None:
                 self._is_simulation = file_is_simulation
             elif self._is_simulation != file_is_simulation:
-                raise IOError(
+                raise OSError(
                     "HDF5MonitoringSource: Inconsistent simulation flags found in "
                     f"file '{file}'. Previously processed files have "
                     f"simulation flag set to {self._is_simulation}, while "

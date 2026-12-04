@@ -2,11 +2,11 @@ import astropy.units as u
 import numpy as np
 
 __all__ = [
-    "unskew_hex_pixel_grid",
-    "reskew_hex_pixel_grid",
-    "reskew_hex_pixel_from_orthogonal_edges",
     "get_orthogonal_grid_edges",
     "get_orthogonal_grid_indices",
+    "reskew_hex_pixel_from_orthogonal_edges",
+    "reskew_hex_pixel_grid",
+    "unskew_hex_pixel_grid",
 ]
 
 

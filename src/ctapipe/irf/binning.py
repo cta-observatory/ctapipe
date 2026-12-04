@@ -11,13 +11,13 @@ from ..core import Component
 from ..core.traits import AstroQuantity, Int
 
 __all__ = [
+    "DefaultFoVOffsetBins",
+    "DefaultFoVPhiBins",
+    "DefaultRecoEnergyBins",
+    "DefaultTrueEnergyBins",
     "ResultValidRange",
     "check_bins_in_range",
     "make_bins_per_decade",
-    "DefaultTrueEnergyBins",
-    "DefaultRecoEnergyBins",
-    "DefaultFoVOffsetBins",
-    "DefaultFoVPhiBins",
 ]
 
 logger = logging.getLogger(__name__)

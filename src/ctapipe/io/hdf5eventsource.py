@@ -428,10 +428,7 @@ class HDF5EventSource(EventSource):
         """
         True for files with telescope-wise event information in the simulation group
         """
-        if self.is_simulation:
-            if "telescope" in self.file_.root.simulation.event:
-                return True
-        return False
+        return self.is_simulation and "telescope" in self.file_.root.simulation.event
 
     @lazyproperty
     def has_muon_parameters(self):

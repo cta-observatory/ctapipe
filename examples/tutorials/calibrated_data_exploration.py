@@ -67,10 +67,10 @@ calib(event)
 #
 
 for tel_id, tel_event in event.tel.items():
-    print("TEL{:03}: {}".format(tel_id, source.subarray.tel[tel_id]))
-    print("  - r0  wave shape  : {}".format(tel_event.r0.waveform.shape))
-    print("  - r1  wave shape  : {}".format(tel_event.r1.waveform.shape))
-    print("  - dl1 image shape : {}".format(tel_event.dl1.image.shape))
+    print(f"TEL{tel_id:03}: {source.subarray.tel[tel_id]}")
+    print(f"  - r0  wave shape  : {tel_event.r0.waveform.shape}")
+    print(f"  - r1  wave shape  : {tel_event.r1.waveform.shape}")
+    print(f"  - dl1 image shape : {tel_event.dl1.image.shape}")
 
 
 ######################################################################
@@ -138,10 +138,10 @@ cam_ids
 
 ######################################################################
 cams_in_event = tels_in_event.intersection(cam_ids)
-first_tel_id = list(cams_in_event)[0]
+first_tel_id = next(iter(cams_in_event))
 tel = sub.tel[first_tel_id]
 tel_geom = tel.camera.geometry.transform_to(TelescopeFrame)
-print("{}s in event: {}".format(tel, cams_in_event))
+print(f"{tel}s in event: {cams_in_event}")
 
 ######################################################################
 # Now, let’s sum those images:
@@ -159,7 +159,7 @@ plt.figure(figsize=(8, 8))
 
 disp = CameraDisplay(tel_geom, image=image_sum)
 disp.overlay_moments(params, with_label=False)
-plt.title("Sum of {}x {}".format(len(cams_in_event), tel))
+plt.title(f"Sum of {len(cams_in_event)}x {tel}")
 
 ######################################################################
 # let’s also show which telescopes those were. Note that currently

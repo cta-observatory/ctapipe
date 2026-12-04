@@ -156,7 +156,7 @@ def test_apply_all(
         # assert table[col].description == EventIndexContainer.fields[col].description
         pass
 
-    for name, field in ParticleClassificationContainer.fields.items():
+    for name in ParticleClassificationContainer.fields:
         colname = f"{prefix_clf}_{name}"
         assert colname in table.colnames
         # test file is produced using 0.17, the descriptions don't match
@@ -168,7 +168,7 @@ def test_apply_all(
         # assert table[col].description == EventIndexContainer.fields[col].description
         pass
 
-    for name, field in ReconstructedGeometryContainer.fields.items():
+    for name in ReconstructedGeometryContainer.fields:
         colname = f"{prefix_disp}_{name}"
         assert colname in table.colnames
         # test file is produced using 0.17, the descriptions don't match

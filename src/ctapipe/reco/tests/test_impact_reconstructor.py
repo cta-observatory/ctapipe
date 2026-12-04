@@ -178,10 +178,10 @@ class TestImPACT:
         impact_reco.get_hillas_mean()
 
         seed, step, limits = create_seed(0.0, 0.0, 0.0, 0.0, 0.5)
-        vals, error, chi2 = impact_reco.minimise(seed, step, limits)
+        vals, _error, _chi2 = impact_reco.minimise(seed, step, limits)
         assert_allclose(vals[4], 1, rtol=0.05)
 
-        vals, error, chi2 = impact_reco.minimise(seed, step, limits)
+        vals, _error, _chi2 = impact_reco.minimise(seed, step, limits)
         assert_allclose(vals[4], 1, rtol=0.05)
         theta = np.sqrt(vals[0] ** 2 + vals[1] ** 2)
         assert_allclose(np.rad2deg(theta), 0, atol=0.02)

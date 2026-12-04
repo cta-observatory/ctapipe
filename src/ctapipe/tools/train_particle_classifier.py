@@ -88,7 +88,7 @@ class TrainParticleClassifier(Tool):
         help="Number of threads to use for the reconstruction. This overwrites the values in the config of each reconstructor.",
     ).tag(config=True)
 
-    aliases = {
+    aliases = {  # noqa: RUF012
         "signal": "TrainParticleClassifier.input_url_signal",
         "background": "TrainParticleClassifier.input_url_background",
         "n-events": "TrainParticleClassifier.n_events",
@@ -98,7 +98,7 @@ class TrainParticleClassifier(Tool):
         "cv-output": "CrossValidator.output_path",
     }
 
-    classes = [
+    classes = [  # noqa: RUF012
         TableLoader,
         ParticleClassifier,
         CrossValidator,

@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 """
 Components for computing event weights.
 
@@ -73,8 +71,8 @@ from .spectra import Spectra, spectrum_from_name
 
 __all__ = [
     "EventWeighter",
-    "SimpleEventWeighter",
     "RadialEventWeighter",
+    "SimpleEventWeighter",
 ]
 
 

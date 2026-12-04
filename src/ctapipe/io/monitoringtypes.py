@@ -3,8 +3,8 @@
 from enum import Enum
 
 __all__ = [
-    "TelescopeMonitoringType",
     "MonitoringType",
+    "TelescopeMonitoringType",
 ]
 
 

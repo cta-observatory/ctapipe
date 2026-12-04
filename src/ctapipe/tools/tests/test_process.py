@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Test ctapipe-process on a few different use cases
 """
@@ -405,7 +404,8 @@ def test_stage_2_from_dl1_params(tmp_path, dl1_parameters_file):
 def test_wf_modification_from_simtel(tmp_path):
     """check we can produce dl1 after adding noise to the waveforms"""
 
-    config = json.load(open(resource_file("stage1_config.json")))
+    with open(resource_file("stage1_config.json")) as f:
+        config = json.load(f)
     output = tmp_path / "test_wf_modification_dl1.h5"
     input = get_dataset_path(
         "gamma_20deg_180deg_run000001___cta-prod6-2156m-LaPalma-dark.simtel.zst"

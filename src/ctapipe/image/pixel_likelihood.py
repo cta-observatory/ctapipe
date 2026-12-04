@@ -33,13 +33,13 @@ from scipy.special import factorial
 from scipy.stats import poisson
 
 __all__ = [
-    "neg_log_likelihood_approx",
-    "neg_log_likelihood_numeric",
-    "neg_log_likelihood",
-    "mean_poisson_likelihood_gaussian",
-    "mean_poisson_likelihood_full",
     "PixelLikelihoodError",
     "chi_squared",
+    "mean_poisson_likelihood_full",
+    "mean_poisson_likelihood_gaussian",
+    "neg_log_likelihood",
+    "neg_log_likelihood_approx",
+    "neg_log_likelihood_numeric",
 ]
 
 EPSILON = 5.0e-324

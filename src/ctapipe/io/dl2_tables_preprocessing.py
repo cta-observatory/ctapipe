@@ -21,6 +21,8 @@ try:
 except ModuleNotFoundError:
     has_pyirf = False
 
+import itertools
+
 from tables import NoSuchNodeError
 from traitlets import default
 
@@ -301,7 +303,7 @@ class DL2EventLoader(Component):
             Metadata dictionary with simulation info and input spectrum.
         """
 
-        opts = dict(dl2=True, simulated=True, observation_info=True)
+        opts = {"dl2": True, "simulated": True, "observation_info": True}
 
         with TableLoader(self.file, parent=self, **opts) as loader:
             table_template = self.epp.make_empty_table()
@@ -516,7 +518,7 @@ class DL2EventLoader(Component):
                     "for the integration of the simulated diffuse spectrum were given."
                 )
 
-            for low, high in zip(fov_offset_bins[:-1], fov_offset_bins[1:]):
+            for low, high in itertools.pairwise(fov_offset_bins):
                 fov_mask = events["true_source_fov_offset"] >= low
                 fov_mask &= events["true_source_fov_offset"] < high
 

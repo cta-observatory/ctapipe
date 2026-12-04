@@ -123,14 +123,14 @@ def _info_version():
     print(f"version: {ctapipe.__version__}")
     # print('release: {0}'.format(version.release))
     # print('githash: {0}'.format(version.githash))
-    print("")
+    print()
 
 
 def _info_tools():
     """Print info about command line tools."""
     print("\n*** ctapipe tools ***\n")
     print("the following can be executed by typing ctapipe-<toolname>:")
-    print("")
+    print()
 
     from textwrap import TextWrapper
 
@@ -142,8 +142,8 @@ def _info_tools():
     for name, desc in sorted(scripts.items()):
         text = f"{name:<33s}  - {desc}"
         print(wrapper.fill(text))
-        print("")
-    print("")
+        print()
+    print()
 
 
 def _get_optional_dependencies(requirements, extra="all"):
@@ -157,9 +157,9 @@ def _get_optional_dependencies(requirements, extra="all"):
 
         # resolve self-reference
         if r.name == "ctapipe":
-            for extra in r.extras:
+            for nested_extra in r.extras:
                 optional_dependencies.extend(
-                    _get_optional_dependencies(requirements, extra=extra)
+                    _get_optional_dependencies(requirements, extra=nested_extra)
                 )
         else:
             optional_dependencies.append(r.name)
@@ -201,7 +201,7 @@ def _info_resources():
             print(f"\t * {directory}")
     else:
         print("\t no path is set")
-    print("")
+    print()
 
     all_resources = sorted(datasets.find_all_matching_datasets(r"\w.*"))
     home = os.path.expanduser("~")
@@ -231,7 +231,7 @@ def _info_system():
         sysinfo = system_prov[section]
 
         for name, val in sysinfo.items():
-            print("{:>20.20s} -- {:<60.60s}".format(name, str(val)))
+            print(f"{name:>20.20s} -- {val!s:<60.60s}")
 
 
 def _info_plugins():

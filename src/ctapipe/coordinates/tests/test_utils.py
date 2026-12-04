@@ -78,12 +78,14 @@ def altaz_to_icrs_inputs():
     from astropy.coordinates import EarthLocation
     from astropy.time import Time
 
-    return dict(
-        az=[271.0, 268.5, 270.5] * u.deg,
-        alt=[70.1, 69.5, 70.8] * u.deg,
-        obstime=Time("2020-06-20T00:00:00") + [0, 10, 20] * u.s,
-        location=EarthLocation(lon=-70.3 * u.deg, lat=-24.6 * u.deg, height=2150 * u.m),
-    )
+    return {
+        "az": [271.0, 268.5, 270.5] * u.deg,
+        "alt": [70.1, 69.5, 70.8] * u.deg,
+        "obstime": Time("2020-06-20T00:00:00") + [0, 10, 20] * u.s,
+        "location": EarthLocation(
+            lon=-70.3 * u.deg, lat=-24.6 * u.deg, height=2150 * u.m
+        ),
+    }
 
 
 def test_altaz_to_icrs(altaz_to_icrs_inputs):
@@ -119,7 +121,7 @@ def test_altaz_to_icrs_non_finite(altaz_to_icrs_inputs):
     alt = altaz_to_icrs_inputs["alt"].copy()
     az[1] = np.nan
     alt[2] = np.inf
-    inputs = altaz_to_icrs_inputs | dict(az=az, alt=alt)
+    inputs = altaz_to_icrs_inputs | {"az": az, "alt": alt}
 
     with warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
@@ -131,7 +133,7 @@ def test_altaz_to_icrs_non_finite(altaz_to_icrs_inputs):
     assert np.all(np.isnan(result[1:].dec))
 
     # nothing valid
-    inputs = altaz_to_icrs_inputs | dict(az=np.full(3, np.nan) * u.deg)
+    inputs = altaz_to_icrs_inputs | {"az": np.full(3, np.nan) * u.deg}
     result = altaz_to_icrs(**inputs)
     assert result.shape == (3,)
     assert np.all(np.isnan(result.ra))

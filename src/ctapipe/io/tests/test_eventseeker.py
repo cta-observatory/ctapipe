@@ -33,7 +33,7 @@ def test_eventseeker():
             seeker.get_event_index("t")
 
         with pytest.raises(TypeError):
-            seeker.get_event_index(dict())
+            seeker.get_event_index({})
 
     with SimTelEventSource(
         input_url=dataset,

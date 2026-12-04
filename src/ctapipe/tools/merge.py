@@ -74,14 +74,14 @@ class MergeTool(Tool):
     parser = ArgumentParser()
     parser.add_argument("input_files", nargs="*", type=Path)
 
-    aliases = {
+    aliases = {  # noqa: RUF012
         ("i", "input-dir"): "MergeTool.input_dir",
         ("o", "output"): "HDF5Merger.output_path",
         ("p", "pattern"): "MergeTool.file_pattern",
         ("s", "merge-strategy"): "HDF5Merger.merge_strategy",
     }
 
-    flags = {
+    flags = {  # noqa: RUF012
         "single-ob": (
             {"HDF5Merger": {"merge_strategy": "events-single-ob"}},
             (
@@ -168,7 +168,7 @@ class MergeTool(Tool):
         ),
     }
 
-    classes = [HDF5Merger]
+    classes = [HDF5Merger]  # noqa: RUF012
 
     def setup(self):
         # Get input Files

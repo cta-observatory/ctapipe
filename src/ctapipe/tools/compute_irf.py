@@ -189,7 +189,7 @@ class IrfTool(Tool):
         ),
     ).tag(config=True)
 
-    aliases = {
+    aliases = {  # noqa: RUF012
         "cuts": "IrfTool.cuts_file",
         "gamma-file": "IrfTool.gamma_file",
         "proton-file": "IrfTool.proton_file",
@@ -199,7 +199,7 @@ class IrfTool(Tool):
         "chunk_size": "IrfTool.chunk_size",
     }
 
-    flags = {
+    flags = {  # noqa: RUF012
         **flag(
             "do-background",
             "IrfTool.do_background",
@@ -415,17 +415,15 @@ class IrfTool(Tool):
                 n_sel[bkg_type] = np.count_nonzero(reduced_events[bkg_type]["selected"])
 
             self.log.info(
-                "Keeping %d signal, %d proton events, and %d electron events"
-                % (
-                    np.count_nonzero(reduced_events["gammas"]["selected"]),
-                    n_sel["protons"],
-                    n_sel["electrons"],
-                )
+                "Keeping %d signal, %d proton events, and %d electron events",
+                np.count_nonzero(reduced_events["gammas"]["selected"]),
+                n_sel["protons"],
+                n_sel["electrons"],
             )
         else:
             self.log.info(
-                "Keeping %d signal events"
-                % (np.count_nonzero(reduced_events["gammas"]["selected"]))
+                "Keeping %d signal events",
+                np.count_nonzero(reduced_events["gammas"]["selected"]),
             )
         return reduced_events
 
@@ -512,17 +510,13 @@ class IrfTool(Tool):
         """
         Load events and calculate the irf (and the benchmarks).
         """
-        reduced_events = dict()
+        reduced_events = {}
         for particle_type, loader in self.event_loaders.items():
             if loader.epp.gammaness_classifier != self.opt_result.clf_prefix:
                 raise RuntimeError(
                     "G/H cuts are only valid for gammaness scores predicted by "
-                    "the same classifier model. Requested model: %s. "
-                    "Model used for g/h cuts: %s."
-                    % (
-                        loader.epp.gammaness_classifier,
-                        self.opt_result.clf_prefix,
-                    )
+                    f"the same classifier model. Requested model: {loader.epp.gammaness_classifier}. "
+                    f"Model used for g/h cuts: {self.opt_result.clf_prefix}."
                 )
 
             if (
@@ -531,9 +525,8 @@ class IrfTool(Tool):
             ):
                 self.log.warning(
                     "Quality criteria are different from quality criteria used for "
-                    "calculating g/h / theta cuts. Provided quality criteria:\n%s. "
-                    "\nUsing the same quality criteria as g/h / theta cuts:\n%s. "
-                    % (
+                    "calculating g/h / theta cuts. Provided quality criteria:\n{}. "
+                    "\nUsing the same quality criteria as g/h / theta cuts:\n{}. ".format(
                         loader.epp.quality_query.to_table(functions=True)[
                             "criteria", "func"
                         ],
@@ -548,8 +541,7 @@ class IrfTool(Tool):
                 )
 
             self.log.debug(
-                "%s Quality criteria: %s"
-                % (particle_type, loader.epp.quality_query.quality_criteria)
+                f"{particle_type} Quality criteria: {loader.epp.quality_query.quality_criteria}"
             )
             events, count, meta = loader.load_preselected_events(
                 self.chunk_size, self.obs_time
@@ -576,8 +568,9 @@ class IrfTool(Tool):
             reduced_events[f"{particle_type}_count"] = count
             reduced_events[f"{particle_type}_meta"] = meta
             self.log.debug(
-                "Loaded %d %s events"
-                % (reduced_events[f"{particle_type}_count"], particle_type)
+                "Loaded %d %s events",
+                reduced_events[f"{particle_type}_count"],
+                particle_type,
             )
             if particle_type == "gammas":
                 self.signal_is_point_like = (
@@ -633,7 +626,7 @@ class IrfTool(Tool):
                     self.obs_time,
                 )
             )
-            if "protons" in reduced_events.keys():
+            if "protons" in reduced_events:
                 hdus.append(
                     self.effective_area_maker(
                         events=reduced_events["protons"][
@@ -645,7 +638,7 @@ class IrfTool(Tool):
                         extname="EFFECTIVE AREA PROTONS",
                     )
                 )
-            if "electrons" in reduced_events.keys():
+            if "electrons" in reduced_events:
                 hdus.append(
                     self.effective_area_maker(
                         events=reduced_events["electrons"][
@@ -668,16 +661,14 @@ class IrfTool(Tool):
         """
         Write the irf (and the benchmarks) to the (respective) output file(s).
         """
-        self.log.info("Writing outputfile '%s'" % self.output_path)
+        self.log.info(f"Writing outputfile '{self.output_path}'")
         fits.HDUList(self.hdus).writeto(
             self.output_path,
             overwrite=self.overwrite,
         )
         Provenance().add_output_file(self.output_path, role="IRF")
         if self.benchmarks_output_path is not None:
-            self.log.info(
-                "Writing benchmark file to '%s'" % self.benchmarks_output_path
-            )
+            self.log.info(f"Writing benchmark file to '{self.benchmarks_output_path}'")
             fits.HDUList(self.b_hdus).writeto(
                 self.benchmarks_output_path,
                 overwrite=self.overwrite,

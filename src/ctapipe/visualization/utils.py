@@ -24,14 +24,14 @@ def build_hillas_overlay(hillas, unit, with_label=True, n_sigma=1):
     psi_rad = hillas.psi.to_value(u.rad)
     psi_deg = Angle(hillas.psi).wrap_at(180 * u.deg).to_value(u.deg)
 
-    ret = dict(
-        cog_x=float(cog_x),
-        cog_y=float(cog_y),
-        width=float(width),
-        length=float(length),
-        psi_rad=float(psi_rad),
-        psi_uncert_rad=float(hillas.psi_uncertainty.to_value(u.rad)),
-    )
+    ret = {
+        "cog_x": float(cog_x),
+        "cog_y": float(cog_y),
+        "width": float(width),
+        "length": float(length),
+        "psi_rad": float(psi_rad),
+        "psi_uncert_rad": float(hillas.psi_uncertainty.to_value(u.rad)),
+    }
 
     if not with_label:
         return ret

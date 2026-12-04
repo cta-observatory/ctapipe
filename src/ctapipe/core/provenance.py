@@ -151,6 +151,9 @@ def get_module_version(name):
         try:
             return get_distribution_of_module(module).version
         except Exception:
+            log.debug(
+                "Could not determine distribution version for %s", name, exc_info=True
+            )
             return "unknown"
 
 
@@ -193,7 +196,9 @@ class _ActivityProvenance:
         reference_meta = self._get_reference_meta(
             url=url, reference_meta=reference_meta, read_meta=add_meta
         )
-        self._prov[what].append(dict(url=url, role=role, reference_meta=reference_meta))
+        self._prov[what].append(
+            {"url": url, "role": role, "reference_meta": reference_meta}
+        )
 
     def register_input(self, url, role=None, add_meta=True, reference_meta=None):
         """
@@ -282,7 +287,7 @@ class _ActivityProvenance:
 
         try:
             return read_ctao_metadata(url).model_dump(mode="json")
-        except Exception:
+        except Exception:  # noqa: BLE001 - provenance is optional for arbitrary input files
             warnings.warn(
                 f"Could not read reference metadata for input file: {url}",
                 MissingReferenceMetadata,
@@ -389,9 +394,7 @@ class Provenance(metaclass=Singleton):
         activity = self._activities.pop()
         if activity_name is not None and activity_name != activity.name:
             raise ValueError(
-                "Tried to end activity '{}', but '{}' is current activity".format(
-                    activity_name, activity.name
-                )
+                f"Tried to end activity '{activity_name}', but '{activity.name}' is current activity"
             )
 
         activity.finish(status, exit_code)
@@ -461,34 +464,34 @@ def _get_system_provenance():
 
     bits, linkage = platform.architecture()
 
-    return dict(
-        ctapipe_version=__version__,
-        ctapipe_svc_path=os.getenv("CTAPIPE_SVC_PATH"),
-        executable=sys.executable,
-        platform=dict(
-            architecture_bits=bits,
-            architecture_linkage=linkage,
-            machine=platform.machine(),
-            processor=platform.processor(),
-            node=platform.node(),
-            version=platform.version(),
-            system=platform.system(),
-            release=platform.release(),
-            libcver=platform.libc_ver(),
-            n_cpus=psutil.cpu_count(),
-            boot_time=Time(psutil.boot_time(), format="unix").isot,
-        ),
-        python=dict(
-            version_string=sys.version,
-            version=platform.python_version_tuple(),
-            compiler=platform.python_compiler(),
-            implementation=platform.python_implementation(),
-            packages=_get_python_packages(),
-        ),
-        environment=_get_env_vars(),
-        arguments=sys.argv,
-        start_time_utc=Time.now().isot,
-    )
+    return {
+        "ctapipe_version": __version__,
+        "ctapipe_svc_path": os.getenv("CTAPIPE_SVC_PATH"),
+        "executable": sys.executable,
+        "platform": {
+            "architecture_bits": bits,
+            "architecture_linkage": linkage,
+            "machine": platform.machine(),
+            "processor": platform.processor(),
+            "node": platform.node(),
+            "version": platform.version(),
+            "system": platform.system(),
+            "release": platform.release(),
+            "libcver": platform.libc_ver(),
+            "n_cpus": psutil.cpu_count(),
+            "boot_time": Time(psutil.boot_time(), format="unix").isot,
+        },
+        "python": {
+            "version_string": sys.version,
+            "version": platform.python_version_tuple(),
+            "compiler": platform.python_compiler(),
+            "implementation": platform.python_implementation(),
+            "packages": _get_python_packages(),
+        },
+        "environment": _get_env_vars(),
+        "arguments": sys.argv,
+        "start_time_utc": Time.now().isot,
+    }
 
 
 def _get_env_vars():
@@ -502,8 +505,8 @@ def _sample_cpu_and_memory():
     # times = np.asarray(psutil.cpu_times(percpu=True))
     # mem = psutil.virtual_memory()
 
-    return dict(
-        time_utc=Time.now().utc.isot,
+    return {
+        "time_utc": Time.now().utc.isot,
         # memory=dict(total=mem.total,
         #             inactive=mem.inactive,
         #             available=mem.available,
@@ -514,4 +517,4 @@ def _sample_cpu_and_memory():
         #          nice=list(times[:, 1]),
         #          system=list(times[:, 2]),
         #          idle=list(times[:, 3])),
-    )
+    }

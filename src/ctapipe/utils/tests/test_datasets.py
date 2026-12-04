@@ -59,7 +59,7 @@ def test_structured_datasets(tmpdir, monkeypatch):
 
     from ctapipe.core.provenance import MissingReferenceMetadata
 
-    test_data = dict(x=[1, 2, 3, 4, 5], y="test_json")
+    test_data = {"x": [1, 2, 3, 4, 5], "y": "test_json"}
 
     monkeypatch.setenv("CTAPIPE_SVC_PATH", ":".join([str(tmpdir)]))
 

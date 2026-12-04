@@ -246,19 +246,21 @@ subarray.get_tel_ids_for_type("LST_LST_LSTCam")
 data = utils.get_dataset_path("gamma_prod5.simtel.zst")
 
 ######################################################################
-with HDF5TableWriter(filename="hillas.h5", group_name="dl1", overwrite=True) as writer:
-    with EventSource(data, allowed_tels=[1, 2, 3, 4], max_events=10) as source:
-        for event in source:
-            calib(event)
-            for tel_id, tel_event in event.tel.items():
-                tel = source.subarray.tel[tel_id]
-                geom = tel.camera.geometry.transform_to(TelescopeFrame)
-                image = tel_event.dl1.image
+with (
+    HDF5TableWriter(filename="hillas.h5", group_name="dl1", overwrite=True) as writer,
+    EventSource(data, allowed_tels=[1, 2, 3, 4], max_events=10) as source,
+):
+    for event in source:
+        calib(event)
+        for tel_id, tel_event in event.tel.items():
+            tel = source.subarray.tel[tel_id]
+            geom = tel.camera.geometry.transform_to(TelescopeFrame)
+            image = tel_event.dl1.image
 
-                mask = tailcuts_clean(geom, image)
-                if np.count_nonzero(mask) > 0:
-                    params = hillas_parameters(geom[mask], image[mask])
-                    writer.write("hillas", params)
+            mask = tailcuts_clean(geom, image)
+            if np.count_nonzero(mask) > 0:
+                params = hillas_parameters(geom[mask], image[mask])
+                writer.write("hillas", params)
 
 ######################################################################
 # We can now load in the file we created and plot it

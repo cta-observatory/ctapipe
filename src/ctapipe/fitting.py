@@ -9,12 +9,12 @@ EPS = 2 * np.finfo(np.float64).eps
 FIT_RNG = np.random.default_rng(0)
 
 __all__ = [
+    "choose_two_without_replacement",
     "design_matrix",
     "linear_regression",
+    "lts_linear_regression",
     "residual_sum_of_squares",
     "residuals",
-    "choose_two_without_replacement",
-    "lts_linear_regression",
 ]
 
 

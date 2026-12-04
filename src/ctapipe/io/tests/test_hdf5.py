@@ -460,9 +460,11 @@ def test_closing_writer(tmp_path):
 
 
 def test_cannot_read_with_writer(tmp_path):
-    with pytest.raises(OSError):
-        with HDF5TableWriter(tmp_path / "test.h5", "test", mode="r"):
-            pass
+    with (
+        pytest.raises(OSError),
+        HDF5TableWriter(tmp_path / "test.h5", "test", mode="r"),
+    ):
+        pass
 
 
 def test_cannot_write_with_reader(test_h5_file):
@@ -561,7 +563,7 @@ def test_read_write_container_with_enum(tmp_path):
 
     with HDF5TableReader(tmp_file, mode="r") as h5_table:
         for group_name in ["data/"]:
-            group_name = "/{}table".format(group_name)
+            group_name = f"/{group_name}table"
             for data in h5_table.read(group_name, WithNormalEnum):
                 assert isinstance(data.event_type, WithNormalEnum.EventType)
 
@@ -593,7 +595,7 @@ def test_read_write_container_with_int_enum(tmp_path):
 
     with HDF5TableReader(tmp_file, mode="r") as h5_table:
         for group_name in ["data/"]:
-            group_name = "/{}table".format(group_name)
+            group_name = f"/{group_name}table"
             for data in h5_table.read(group_name, WithIntEnum):
                 assert isinstance(data.event_type, WithIntEnum.EventType)
 
@@ -990,10 +992,9 @@ def test_can_read_same_containers(tmp_path):
             )
 
     # This needs to fail since the mapping is not unique
-    with HDF5TableReader(path) as reader:
-        with pytest.raises(OSError):
-            generator = reader.read("/values", [Container1, Container1])
-            next(generator)
+    with HDF5TableReader(path) as reader, pytest.raises(OSError):
+        generator = reader.read("/values", [Container1, Container1])
+        next(generator)
 
     # But when explicitly giving the prefixes, this works and order
     # should not be important

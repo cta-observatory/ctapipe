@@ -2,7 +2,7 @@ import gzip
 import pickle
 
 import numpy as np
-import numpy.ma as ma
+from numpy import ma
 
 from .unstructured_interpolator import UnstructuredInterpolator
 
@@ -339,8 +339,8 @@ class TimeGradientInterpolator(BaseTemplate):
         """
 
         super().__init__()
-        file_list = gzip.open(template_file)
-        input_dict = pickle.load(file_list)
+        with gzip.open(template_file, mode="r") as file_list:
+            input_dict = pickle.load(file_list)
 
         keys = np.array(list(input_dict.keys()))
         values = np.array(list(input_dict.values()), dtype=np.float32)

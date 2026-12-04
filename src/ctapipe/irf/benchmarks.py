@@ -20,12 +20,12 @@ from .binning import DefaultFoVOffsetBins, DefaultRecoEnergyBins, DefaultTrueEne
 from .spectra import ENERGY_FLUX_UNIT, FLUX_UNIT, SPECTRA, Spectra
 
 __all__ = [
-    "EnergyBiasResolutionMakerBase",
-    "EnergyBiasResolution2dMaker",
-    "AngularResolutionMakerBase",
     "AngularResolution2dMaker",
-    "SensitivityMakerBase",
+    "AngularResolutionMakerBase",
+    "EnergyBiasResolution2dMaker",
+    "EnergyBiasResolutionMakerBase",
     "Sensitivity2dMaker",
+    "SensitivityMakerBase",
 ]
 
 
