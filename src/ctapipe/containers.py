@@ -10,6 +10,7 @@ import numpy as np
 from astropy import units as u
 from astropy.time import Time
 from numpy import nan
+from numpy.typing import NDArray
 
 from .core.container import Container, Field, Map, TimeResolution
 
@@ -265,13 +266,15 @@ class PixelStatus(enum.IntFlag):
     PIXEL_TRIGGER = PIXEL_TRIGGER_0 | PIXEL_TRIGGER_1 | PIXEL_TRIGGER_2
 
     @staticmethod
-    def get_dvr_status(pixel_status):
+    def get_dvr_status(
+        pixel_status: "int | np.integer | NDArray[np.integer]",
+    ) -> int | np.integer | NDArray[np.integer]:
         """
         Return only the bits corresponding to the DVR_STATUS
 
         Parameters
         ----------
-        pixel_status : PixelStatus or integer ndarray
+        pixel_status
             Bit field for one pixel, or an array of pixel-status bit fields from the
             event.
 
@@ -286,13 +289,15 @@ class PixelStatus(enum.IntFlag):
         return pixel_status & PixelStatus.DVR_STATUS
 
     @staticmethod
-    def get_channel_info(pixel_status):
+    def get_channel_info(
+        pixel_status: "int | np.integer | NDArray[np.integer]",
+    ) -> int | np.integer | NDArray[np.integer]:
         """
         Return only the bits corresponding to the channel info (high/low gain stored)
 
         Parameters
         ----------
-        pixel_status : PixelStatus or integer ndarray
+        pixel_status
             Bit field for one pixel, or an array of pixel-status bit fields from the
             event.
 
@@ -308,14 +313,16 @@ class PixelStatus(enum.IntFlag):
         return (pixel_status & gain_bits) >> 2
 
     @staticmethod
-    def is_invalid(pixel_status):
+    def is_invalid(
+        pixel_status: "int | np.integer | NDArray[np.integer]",
+    ) -> bool | np.bool_ | NDArray[np.bool_]:
         """Return if pixel values are marked as invalid
 
         This is encoded in the data model as neither high gain nor low gain marked as stored
 
         Parameters
         ----------
-        pixel_status : PixelStatus or integer ndarray
+        pixel_status
             Bit field for one pixel, or an array of pixel-status bit fields from the
             event.
         """
@@ -1031,7 +1038,7 @@ class ReconstructedShowerContainer(Container):
         )
 
     @property
-    def classification(self):
+    def classification(self) -> Map:
         """
         Return the particle type through its deprecated alias.
 
@@ -1042,7 +1049,7 @@ class ReconstructedShowerContainer(Container):
         return self.particle_type
 
     @classification.setter
-    def classification(self, value):
+    def classification(self, value: Map) -> None:
         self._warn_classification_deprecated()
         self.particle_type = value
 
@@ -1543,7 +1550,7 @@ class SubarrayEventContainer(Container):
         description="Telescope Events",
     )
 
-    def validate_data_levels(self):
+    def validate_data_levels(self) -> None:
         """Require the same data levels and DL1 products for every telescope.
 
         Missing information within a present data level is allowed. Images and

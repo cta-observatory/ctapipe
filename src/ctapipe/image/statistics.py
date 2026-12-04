@@ -5,6 +5,8 @@ from heapq import nlargest
 import numpy as np
 from numba import float32, float64, guvectorize, int64, njit
 
+from ctapipe.core.container import Container
+
 from ..containers import ImageStatisticsContainer
 from ..core.env import CTAPIPE_DISABLE_NUMBA_CACHE
 
@@ -93,15 +95,15 @@ def kurtosis(data, mean=None, std=None, fisher=True):
 
 
 def descriptive_statistics(
-    values, container_class=ImageStatisticsContainer
+    values: np.ndarray, container_class: type[Container] = ImageStatisticsContainer
 ) -> ImageStatisticsContainer:
     """Compute intensity statistics of an image
 
     Parameters
     ----------
-    values : ndarray
+    values
         Values over which to compute the statistics.
-    container_class : type[Container], optional
+    container_class
         Container class accepting the moments and extrema as keyword arguments.
     """
     mean = values.mean()

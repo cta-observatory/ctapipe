@@ -6,14 +6,26 @@ Visualization routines using matplotlib
 import copy
 import logging
 from itertools import product
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from astropy import units as u
+from astropy.coordinates import SkyCoord
+from matplotlib.colors import Colormap, Normalize
+from matplotlib.patches import Ellipse, Patch
+from numpy.typing import ArrayLike
+
+from ctapipe.containers import HillasParametersContainer
+from ctapipe.instrument.camera.geometry import CameraGeometry
 
 from ..coordinates import get_representation_component_names
 from ..exceptions import OptionalDependencyMissing
 from ..instrument import PixelShape
 from .utils import build_hillas_overlay
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from matplotlib.typing import ColorType
 
 __all__ = ["CameraDisplay"]
 
@@ -41,31 +53,31 @@ class CameraDisplay:
 
     Parameters
     ----------
-    geometry : `~ctapipe.instrument.CameraGeometry`
+    geometry
         Definition of the Camera/Image
-    image : array_like
+    image
         array of values corresponding to the pixels in the CameraGeometry.
-    cmap : str or matplotlib.colors.Colormap, optional
+    cmap
         Color map for the pixel values. Defaults to ``"inferno"``.
-    norm : str or `matplotlib.colors.Normalize` instance (default 'lin')
+    norm
         Normalization for the color scale.
         Supported str arguments are
         - 'lin': linear scale
         - 'log': logarithmic scale (base 10)
         - 'symlog': symmetric logarithmic scale (base 10)
-    autoscale : bool (default True)
+    autoscale
         rescale the vmin/vmax values when the image changes.
         This is set to False if ``set_limits_*`` is called to explicitly
         set data limits.
-    title : str or None, optional
+    title
         Plot title. None uses the camera geometry name.
-    allow_pick : bool (default False)
+    allow_pick
         if True, allow user to click and select a pixel
-    autoupdate : bool (default True)
+    autoupdate
         redraw automatically (otherwise need to call plt.draw())
-    show_frame : bool, optional
+    show_frame
         Annotate the display with the camera geometry's coordinate frame name.
-    ax : matplotlib.axes.Axes or None, optional
+    ax
         Axes to plot on. None uses the current Matplotlib axes.
 
     Notes
@@ -97,18 +109,18 @@ class CameraDisplay:
     def __init__(
         self,
         # same options as bokeh display
-        geometry,
-        image=None,
-        cmap="inferno",
-        norm="lin",
-        autoscale=True,
-        title=None,
+        geometry: CameraGeometry,
+        image: ArrayLike | None = None,
+        cmap: str | Colormap = "inferno",
+        norm: str | Normalize = "lin",
+        autoscale: bool = True,
+        title: str | None = None,
         # mpl specific options
-        allow_pick=False,
-        autoupdate=True,
-        show_frame=True,
-        ax=None,
-    ):
+        allow_pick: bool = False,
+        autoupdate: bool = True,
+        show_frame: bool = True,
+        ax: "Axes | None" = None,
+    ) -> None:
         try:
             import matplotlib.pyplot as plt
             from matplotlib.collections import PatchCollection
@@ -199,23 +211,29 @@ class CameraDisplay:
         self.auto_set_axes_labels()
 
     @staticmethod
-    def create_patches(shape, pix_x, pix_y, pix_width, pix_rotation=0 * u.deg):
+    def create_patches(
+        shape: PixelShape,
+        pix_x: ArrayLike,
+        pix_y: ArrayLike,
+        pix_width: ArrayLike,
+        pix_rotation: u.Quantity = 0 * u.deg,
+    ) -> list[Patch]:
         """
         Create a Matplotlib patch for each camera pixel.
 
         Parameters
         ----------
-        shape : PixelShape
+        shape
             Common shape of the pixels.
-        pix_x : array-like
+        pix_x
             Pixel center x coordinates in the display coordinate units.
-        pix_y : array-like
+        pix_y
             Pixel center y coordinates in the display coordinate units.
-        pix_width : array-like
+        pix_width
             Width per pixel in the same units as the coordinates. This is the
             side length for squares, the diameter for circles, and the
             flat-to-flat distance for hexagons.
-        pix_rotation : astropy.units.Quantity, optional
+        pix_rotation
             Rotation of the square or hexagonal pixels.
 
         Returns
@@ -286,22 +304,29 @@ class CameraDisplay:
             for x, y, w in zip(pix_x, pix_y, pix_width)
         ]
 
-    def highlight_pixels(self, pixels, color="g", linewidth=1, alpha=0.75):
+    def highlight_pixels(
+        self,
+        pixels: ArrayLike | slice,
+        color: "ColorType" = "g",
+        linewidth: float = 1,
+        alpha: float = 0.75,
+    ) -> None:
         """
         Highlight the given pixels with a colored line around them
 
         Parameters
         ----------
-        pixels : index-like
+        pixels
             The pixels to highlight.
             Can either be a list or array of integers or a
             boolean mask of length number of pixels
-        color : a matplotlib conform color
+        color
             the color for the pixel highlighting
-        linewidth : float
+        linewidth
             linewidth of the highlighting in points
-        alpha : 0 <= alpha <= 1
+        alpha
             The transparency
+            The alpha value ranges from 0 to 1.
         """
         linewidths = np.zeros_like(self.image)
         linewidths[pixels] = linewidth
@@ -310,31 +335,31 @@ class CameraDisplay:
         self.pixel_highlighting.set_edgecolor(color)
         self._update()
 
-    def enable_pixel_picker(self):
+    def enable_pixel_picker(self) -> None:
         """Enable ability to click on pixels"""
         self.pixels.set_picker(True)
         self.pixels.set_pickradius(self.geom.pixel_width.to_value(self.unit)[0] / 2)
         self.axes.figure.canvas.mpl_connect("pick_event", self._on_pick)
 
-    def set_limits_minmax(self, zmin, zmax):
+    def set_limits_minmax(self, zmin: float, zmax: float) -> None:
         """Set the color scale limits from min to max
 
         Parameters
         ----------
-        zmin : float
+        zmin
             Lower limit of the color scale in the units of the displayed values.
-        zmax : float
+        zmax
             Upper limit of the color scale in the units of the displayed values.
         """
         self.pixels.set_clim(zmin, zmax)
         self._update()
 
-    def set_limits_percent(self, percent=95):
+    def set_limits_percent(self, percent: float = 95) -> None:
         """Set the upper color limit to a fraction of the data range.
 
         Parameters
         ----------
-        percent : float, optional
+        percent
             Percentage of the data range to keep, measured upward from the minimum.
         """
         from matplotlib.colors import LogNorm
@@ -350,7 +375,7 @@ class CameraDisplay:
         self.set_limits_minmax(zmin, zmax - (1.0 - frac) * dz)
 
     @property
-    def norm(self):
+    def norm(self) -> Normalize:
         """
         The norm instance of the Display
 
@@ -364,7 +389,7 @@ class CameraDisplay:
         return self.pixels.norm
 
     @norm.setter
-    def norm(self, norm):
+    def norm(self, norm: str | Normalize) -> None:
         from matplotlib.colors import LogNorm, Normalize, SymLogNorm
 
         vmin, vmax = self.pixels.norm.vmin, self.pixels.norm.vmax
@@ -391,30 +416,30 @@ class CameraDisplay:
         self.pixels.autoscale()
 
     @property
-    def cmap(self):
+    def cmap(self) -> Colormap:
         """
         Color map to use. Either name or `matplotlib.colors.Colormap`
         """
         return self.pixels.get_cmap()
 
     @cmap.setter
-    def cmap(self, cmap):
+    def cmap(self, cmap: str | Colormap) -> None:
         self.pixels.set_cmap(cmap)
         self._update()
 
     @property
-    def image(self):
+    def image(self) -> np.ndarray:
         """The image displayed on the camera (1D array of pixel values)"""
         return self.pixels.get_array()
 
     @image.setter
-    def image(self, image):
+    def image(self, image: ArrayLike) -> None:
         """
         Change the image displayed on the Camera.
 
         Parameters
         ----------
-        image : array_like
+        image
             array of values corresponding to the pixels in the CameraGeometry.
         """
         image = np.asanyarray(image)
@@ -436,7 +461,7 @@ class CameraDisplay:
         if self.autoupdate:
             self.update()
 
-    def update(self):
+    def update(self) -> None:
         """Redraw the display now"""
         fig = self.axes.figure
         fig.canvas.draw_idle()
@@ -447,7 +472,7 @@ class CameraDisplay:
             if not isinstance(fig, SubFigure):
                 fig.draw_without_rendering()
 
-    def add_colorbar(self, **kwargs):
+    def add_colorbar(self, **kwargs: Any) -> None:
         """
         Add a colorbar to the camera plot.
 
@@ -467,21 +492,29 @@ class CameraDisplay:
             self.colorbar = self.axes.figure.colorbar(self.pixels, **kwargs)
         self.update()
 
-    def add_ellipse(self, centroid, length, width, angle, asymmetry=0.0, **kwargs):
+    def add_ellipse(
+        self,
+        centroid: tuple[float, float],
+        length: float,
+        width: float,
+        angle: float,
+        asymmetry: float = 0.0,
+        **kwargs: Any,
+    ) -> Ellipse:
         """
         Plot an ellipse on top of the camera
 
         Parameters
         ----------
-        centroid : (float, float)
+        centroid
             position of centroid
-        length : float
+        length
             major axis
-        width : float
+        width
             minor axis
-        angle : float
+        angle
             rotation angle wrt x-axis about the centroid, anticlockwise, in radians
-        asymmetry : float
+        asymmetry
             3rd-order moment for directionality if known
         **kwargs
             any MatPlotLib style arguments to pass to the Ellipse patch
@@ -501,19 +534,21 @@ class CameraDisplay:
         self.update()
         return ellipse
 
-    def overlay_coordinate(self, coord, keep_old=False, **kwargs):
+    def overlay_coordinate(
+        self, coord: SkyCoord, keep_old: bool = False, **kwargs: Any
+    ) -> None:
         """
         Plot a coordinate into the ``CameraDisplay``
 
         Parameters
         ----------
-        coord : `~astropy.coordinates.SkyCoord`
+        coord
             The coordinate to plot. Must be able to be transformed into
             the frame of the camera geometry of this display.
             Most of the time, this means you need to add the telescope
             pointing as a coordinate attribute like this:
             ``SkyCoord(..., telescope_pointing=pointing)``
-        keep_old : bool
+        keep_old
             If False, any previously created overlays will be removed
             before plotting the new one
         **kwargs
@@ -536,29 +571,29 @@ class CameraDisplay:
 
     def overlay_moments(
         self,
-        hillas_parameters,
-        with_label=True,
-        keep_old=False,
-        n_sigma=1,
-        psi_uncertainty=True,
-        psi_uncertainty_length=3.0,
-        **kwargs,
-    ):
+        hillas_parameters: HillasParametersContainer,
+        with_label: bool = True,
+        keep_old: bool = False,
+        n_sigma: float = 1,
+        psi_uncertainty: bool = True,
+        psi_uncertainty_length: float = 3.0,
+        **kwargs: Any,
+    ) -> None:
         """Helper to overlay ellipse from a `~ctapipe.containers.HillasParametersContainer` structure
 
         Parameters
         ----------
-        hillas_parameters : `~ctapipe.containers.HillasParametersContainer`
+        hillas_parameters
             structuring containing Hillas-style parameterization
-        with_label : bool
+        with_label
             If True, show coordinates of centroid and width and length
-        keep_old : bool
+        keep_old
             If True, to not remove old overlays
-        n_sigma : float
+        n_sigma
             How many sigmas to use for the ellipse
-        psi_uncertainty : bool
+        psi_uncertainty
             If true, add wedges that indicates the uncertainty on psi
-        psi_uncertainty_length : float
+        psi_uncertainty_length
             Length of the psi uncertainty wedges as multiple of the hillas_length
         **kwargs
             Style options forwarded to the Matplotlib ellipse patch, such as
@@ -611,7 +646,7 @@ class CameraDisplay:
 
             self._axes_overlays.append(text)
 
-    def clear_overlays(self):
+    def clear_overlays(self) -> None:
         """Remove added overlays from the axes"""
         while self._axes_overlays:
             overlay = self._axes_overlays.pop()
@@ -637,7 +672,7 @@ class CameraDisplay:
         self._update()
         self.on_pixel_clicked(pix_id)  # call user-function
 
-    def on_pixel_clicked(self, pix_id):
+    def on_pixel_clicked(self, pix_id: int) -> None:
         """Handle a click on a camera pixel.
 
         The default handler prints the pixel index. Override this method to
@@ -645,16 +680,16 @@ class CameraDisplay:
 
         Parameters
         ----------
-        pix_id : int
+        pix_id
             Index of the selected pixel in the plotted patch collection.
         """
         print(f"Clicked pixel_id {pix_id}")
 
-    def show(self):
+    def show(self) -> None:
         """Show the Matplotlib figure containing the camera display."""
         self.axes.figure.show()
 
-    def auto_set_axes_labels(self):
+    def auto_set_axes_labels(self) -> None:
         """Set the axes labels based on the Frame attribute"""
         axes_labels = ("X", "Y")
         if self.geom.frame is not None:
@@ -665,12 +700,12 @@ class CameraDisplay:
         self.axes.set_xlabel(f"{axes_labels[0]}  ({self.geom.pix_x.unit})")
         self.axes.set_ylabel(f"{axes_labels[1]}  ({self.geom.pix_y.unit})")
 
-    def add_frame_name(self, color="grey"):
+    def add_frame_name(self, color: "ColorType" = "grey") -> None:
         """Label the frame type of the display (e.g. CameraFrame)
 
         Parameters
         ----------
-        color : color, optional
+        color
             Matplotlib color for the coordinate frame annotation.
         """
         frame_name = (

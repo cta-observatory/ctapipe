@@ -88,7 +88,9 @@ TELESCOPE_NAMES = [
 LOOKUP_TREE = _build_lookup_tree(TELESCOPE_NAMES)
 
 
-def guess_telescope(n_pixels, focal_length, n_mirror_tiles=None):
+def guess_telescope(
+    n_pixels: int, focal_length: float | u.Quantity, n_mirror_tiles: int | None = None
+) -> GuessingResult:
     """
     Infer the telescope type from the pixel count and focal length.
 
@@ -98,11 +100,11 @@ def guess_telescope(n_pixels, focal_length, n_mirror_tiles=None):
 
     Parameters
     ----------
-    n_pixels : int
+    n_pixels
         number of pixels of the telescope's camera
-    focal_length : float or u.Quantity[length]
+    focal_length
         Focal length, either in m or as astropy quantity
-    n_mirror_tiles : int or None, optional
+    n_mirror_tiles
         Number of mirror facets, used to distinguish telescope types with the
         same pixel count and focal length. If no specific match is found,
         fall back to the entry for which the facet count is irrelevant, if present.

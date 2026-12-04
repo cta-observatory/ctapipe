@@ -32,6 +32,9 @@ __all__ = [
 from abc import abstractmethod
 
 import numpy as np
+from numpy.typing import NDArray
+
+from ctapipe.instrument.camera.geometry import CameraGeometry
 
 from ..containers import CameraMonitoringContainer
 from ..core import TelescopeComponent
@@ -45,13 +48,13 @@ from .statistics import n_largest
 
 
 def tailcuts_clean(
-    geom,
-    image,
-    picture_thresh=7,
-    boundary_thresh=5,
-    keep_isolated_pixels=False,
-    min_number_picture_neighbors=0,
-):
+    geom: CameraGeometry,
+    image: np.ndarray,
+    picture_thresh: float | np.ndarray = 7,
+    boundary_thresh: float | np.ndarray = 5,
+    keep_isolated_pixels: bool = False,
+    min_number_picture_neighbors: int = 0,
+) -> NDArray[np.bool_]:
     """Clean an image using picture and boundary thresholds.
 
     The picture threshold selects candidate pixels, optionally subject to a minimum
@@ -65,20 +68,20 @@ def tailcuts_clean(
 
     Parameters
     ----------
-    geom : `ctapipe.instrument.CameraGeometry`
+    geom
         Camera geometry information
-    image : np.ndarray
+    image
         pixel charges
-    picture_thresh : float | np.ndarray
+    picture_thresh
         threshold above which all pixels are retained
-    boundary_thresh : float | np.ndarray
+    boundary_thresh
         threshold above which pixels are retained if they have a neighbor
         already above the picture_thresh
-    keep_isolated_pixels : bool
+    keep_isolated_pixels
         If True, pixels above the picture threshold will be included always,
         if not they are only included if a neighbor is in the picture or
         boundary
-    min_number_picture_neighbors : int
+    min_number_picture_neighbors
         A picture pixel survives cleaning only if it has at least this number
         of picture neighbors. This has no effect in case keep_isolated_pixels is True
 
@@ -118,7 +121,9 @@ def tailcuts_clean(
         )
 
 
-def bright_cleaning(image, threshold, fraction, n_pixels=3):
+def bright_cleaning(
+    image: np.ndarray, threshold: float, fraction: float, n_pixels: int = 3
+) -> NDArray[np.bool_]:
     """
     Clean an image using a threshold based on its brightest pixels.
 
@@ -130,15 +135,15 @@ def bright_cleaning(image, threshold, fraction, n_pixels=3):
 
     Parameters
     ----------
-    image : np.ndarray
+    image
         pixel charges
-    threshold : float
+    threshold
         Minimum average charge in the ``n_pixels`` brightest pixels to apply
         cleaning
-    fraction : float
+    fraction
         Pixels below fraction * (average charge in the ``n_pixels`` brightest pixels)
         will be removed from the cleaned image
-    n_pixels : int
+    n_pixels
         Consider this number of the brightest pixels to calculate the mean charge
 
     Returns
@@ -158,13 +163,13 @@ def bright_cleaning(image, threshold, fraction, n_pixels=3):
 
 
 def mars_cleaning_1st_pass(
-    geom,
-    image,
-    picture_thresh=7,
-    boundary_thresh=5,
-    keep_isolated_pixels=False,
-    min_number_picture_neighbors=0,
-):
+    geom: CameraGeometry,
+    image: np.ndarray,
+    picture_thresh: float = 7,
+    boundary_thresh: float = 5,
+    keep_isolated_pixels: bool = False,
+    min_number_picture_neighbors: int = 0,
+) -> NDArray[np.bool_]:
     """
     Clean an image by selecting pixels that pass a three-threshold tail-cuts procedure.
 
@@ -176,21 +181,21 @@ def mars_cleaning_1st_pass(
 
     Parameters
     ----------
-    geom : `ctapipe.instrument.CameraGeometry`
+    geom
         Camera geometry information
-    image : np.ndarray
+    image
         pixel charges
-    picture_thresh : float
+    picture_thresh
         threshold above which all pixels are retained
-    boundary_thresh : float
+    boundary_thresh
         threshold above which pixels are retained if
         they have a neighbor already above the ``picture_thresh``; it is then
         reapplied iteratively to the neighbor of the neighbor
-    keep_isolated_pixels : bool
+    keep_isolated_pixels
         If True, pixels above the picture threshold will be included always,
         if not they are only included if a neighbor is in the picture or
         boundary
-    min_number_picture_neighbors : int
+    min_number_picture_neighbors
         A picture pixel survives cleaning only if it has at least this number
         of picture neighbors. This has no effect in case ``keep_isolated_pixels`` is True
 
@@ -234,7 +239,7 @@ def mars_cleaning_1st_pass(
         )
 
 
-def dilate(geom, mask):
+def dilate(geom: CameraGeometry, mask: np.ndarray) -> NDArray[np.bool_]:
     """
     Add one row of neighbors to the true values of a pixel mask and return the new mask.
 
@@ -243,32 +248,36 @@ def dilate(geom, mask):
 
     Parameters
     ----------
-    geom : `ctapipe.instrument.CameraGeometry`
+    geom
         Camera geometry information
-    mask : np.ndarray
+    mask
         input mask (array of booleans) to be dilated
     """
     return mask | geom.neighbor_matrix_sparse.dot(mask)
 
 
 def apply_time_delta_cleaning(
-    geom, mask, arrival_times, min_number_neighbors, time_limit
-):
+    geom: CameraGeometry,
+    mask: np.ndarray,
+    arrival_times: np.ndarray,
+    min_number_neighbors: int,
+    time_limit: float,
+) -> NDArray[np.bool_]:
     """
     Remove selected pixels with too few neighbors close in time.
 
     Parameters
     ----------
-    geom : `ctapipe.instrument.CameraGeometry`
+    geom
         Camera geometry information
-    mask : np.ndarray
+    mask
         boolean mask of selected pixels before `apply_time_delta_cleaning`
-    arrival_times : np.ndarray
+    arrival_times
         pixel timing information
-    min_number_neighbors : int
+    min_number_neighbors
         a selected pixel needs at least this number of (already selected) neighbors
         that arrived within a given time_limit to itself to survive the cleaning.
-    time_limit : int | float
+    time_limit
         arrival time limit for neighboring pixels
 
     Returns
@@ -285,8 +294,13 @@ def apply_time_delta_cleaning(
 
 
 def apply_time_average_cleaning(
-    geom, mask, image, arrival_times, picture_thresh, time_limit
-):
+    geom: CameraGeometry,
+    mask: np.ndarray,
+    image: np.ndarray,
+    arrival_times: np.ndarray,
+    picture_thresh: float,
+    time_limit: float,
+) -> NDArray[np.bool_]:
     """
     Select pixels close in arrival time to the brightest island.
 
@@ -296,18 +310,18 @@ def apply_time_average_cleaning(
 
     Parameters
     ----------
-    geom : `ctapipe.instrument.CameraGeometry`
+    geom
         Camera geometry information
-    mask : np.ndarray
+    mask
         Boolean mask of pixels selected before applying this time cut.
-    image : np.ndarray
+    image
         pixel charges
-    arrival_times : np.ndarray
+    arrival_times
         pixel timing information
-    picture_thresh : float
+    picture_thresh
         Picture threshold. Pixels with at least twice this charge use a
         time window twice as wide.
-    time_limit : int | float
+    time_limit
         arrival time limit w.r.t. the average time of the core pixels
 
     Returns
@@ -332,14 +346,14 @@ def apply_time_average_cleaning(
 
 
 def fact_image_cleaning(
-    geom,
-    image,
-    arrival_times,
-    picture_threshold=4,
-    boundary_threshold=2,
-    min_number_neighbors=2,
-    time_limit=5,
-):
+    geom: CameraGeometry,
+    image: np.ndarray,
+    arrival_times: np.ndarray,
+    picture_threshold: float | np.ndarray = 4,
+    boundary_threshold: float | np.ndarray = 2,
+    min_number_neighbors: int = 2,
+    time_limit: float = 5,
+) -> NDArray[np.bool_]:
     """Clean an image by selection pixels that pass the fact cleaning procedure.
 
     Cleaning contains the following steps:
@@ -352,21 +366,21 @@ def fact_image_cleaning(
 
     Parameters
     ----------
-    geom : `ctapipe.instrument.CameraGeometry`
+    geom
         Camera geometry information
-    image : np.ndarray
+    image
         pixel charges
-    arrival_times : np.ndarray
+    arrival_times
         pixel timing information
-    picture_threshold : float | np.ndarray
+    picture_threshold
         threshold above which all pixels are retained
-    boundary_threshold : float | np.ndarray
+    boundary_threshold
         threshold above which pixels are retained if they have a neighbor
         already above the ``picture_thresh``
-    min_number_neighbors : int
+    min_number_neighbors
         Threshold to determine if a pixel survives cleaning steps.
         These steps include checks of neighbor arrival time and value
-    time_limit : int | float
+    time_limit
         arrival time limit for neighboring pixels
 
     Returns
@@ -415,15 +429,15 @@ def fact_image_cleaning(
 
 
 def time_constrained_clean(
-    geom,
-    image,
-    arrival_times,
-    picture_thresh=7,
-    boundary_thresh=5,
-    time_limit_core=4.5,
-    time_limit_boundary=1.5,
-    min_number_picture_neighbors=1,
-):
+    geom: CameraGeometry,
+    image: np.ndarray,
+    arrival_times: np.ndarray,
+    picture_thresh: float | np.ndarray = 7,
+    boundary_thresh: float | np.ndarray = 5,
+    time_limit_core: float = 4.5,
+    time_limit_boundary: float = 1.5,
+    min_number_picture_neighbors: int = 1,
+) -> NDArray[np.bool_]:
     """
     Time constrained cleaning by MAGIC
 
@@ -436,21 +450,21 @@ def time_constrained_clean(
 
     Parameters
     ----------
-    geom : `ctapipe.instrument.CameraGeometry`
+    geom
         Camera geometry information
-    image : np.ndarray
+    image
         pixel charges
-    arrival_times : np.ndarray
+    arrival_times
         pixel timing information
-    picture_thresh : float or ndarray
+    picture_thresh
         Minimum charge for a candidate core pixel.
-    boundary_thresh : float or ndarray
+    boundary_thresh
         Minimum charge for a candidate boundary pixel.
-    time_limit_core : int | float
+    time_limit_core
         arrival time limit of core pixels w.r.t the average time
-    time_limit_boundary : int | float
+    time_limit_boundary
         arrival time limit of boundary pixels w.r.t neighboring core pixels
-    min_number_picture_neighbors : int
+    min_number_picture_neighbors
         Minimum number of neighbors above ``picture_thresh`` for a candidate
         core pixel. A boundary pixel needs this many core neighbors within
         ``time_limit_boundary``.
@@ -500,22 +514,22 @@ def time_constrained_clean(
 
 
 def nsb_image_cleaning(
-    geom,
-    image,
-    arrival_times,
-    picture_thresh_min=8,
-    boundary_thresh=4,
-    min_number_picture_neighbors=2,
-    keep_isolated_pixels=False,
-    time_limit=None,
-    time_num_neighbors=1,
-    bright_cleaning_n_pixels=3,
-    bright_cleaning_fraction=0.03,
-    bright_cleaning_threshold=None,
-    largest_island_only=False,
-    pedestal_factor=2.5,
-    pedestal_std=None,
-):
+    geom: CameraGeometry,
+    image: np.ndarray,
+    arrival_times: np.ndarray,
+    picture_thresh_min: float | np.ndarray = 8,
+    boundary_thresh: float | np.ndarray = 4,
+    min_number_picture_neighbors: int = 2,
+    keep_isolated_pixels: bool = False,
+    time_limit: float | None = None,
+    time_num_neighbors: int = 1,
+    bright_cleaning_n_pixels: int = 3,
+    bright_cleaning_fraction: float = 0.03,
+    bright_cleaning_threshold: float | None = None,
+    largest_island_only: bool = False,
+    pedestal_factor: float = 2.5,
+    pedestal_std: np.ndarray | None = None,
+) -> NDArray[np.bool_]:
     """
     Clean an image in 5 Steps:
 
@@ -529,56 +543,56 @@ def nsb_image_cleaning(
 
     Parameters
     ----------
-    geom : `ctapipe.instrument.CameraGeometry`
+    geom
         Camera geometry information
-    image : np.ndarray
+    image
         Pixel charges
-    arrival_times : np.ndarray
+    arrival_times
         Pixel timing information
-    picture_thresh_min : float | np.ndarray
+    picture_thresh_min
         Defines the minimum value used for the picture threshold for `tailcuts_clean`.
         The threshold used will be at least this value, or higher if ``pedestal_std``
         and ``pedestal_factor`` are set.
-    boundary_thresh : float | np.ndarray
+    boundary_thresh
         Threshold above which pixels are retained if they have a neighbor
         already above the ``picture_thresh_min``. Used for `tailcuts_clean`.
-    min_number_picture_neighbors : int
+    min_number_picture_neighbors
         A picture pixel survives cleaning only if it has at least this number
         of picture neighbors. This has no effect in case ``keep_isolated_pixels`` is True.
         Used for `tailcuts_clean`.
-    keep_isolated_pixels : bool
+    keep_isolated_pixels
         If True, pixels above the picture threshold will be included always,
         if not they are only included if a neighbor is in the picture or
         boundary. Used for `tailcuts_clean`.
-    time_limit : float
+    time_limit
         Time limit for the `apply_time_delta_cleaning`. Set to None if no
         `apply_time_delta_cleaning` should be applied.
-    time_num_neighbors : int
+    time_num_neighbors
         Used for `apply_time_delta_cleaning`.
         A selected pixel needs at least this number of (already selected) neighbors
         that arrived within a given ``time_limit`` to itself to survive this cleaning.
-    bright_cleaning_n_pixels : int
+    bright_cleaning_n_pixels
         Consider this number of the brightest pixels for calculating the mean charge.
         Pixels below fraction * (mean charge in the ``bright_cleaning_n_pixels``
         brightest pixels) will be removed from the cleaned image. Set
         ``bright_cleaning_threshold`` to None if no `bright_cleaning` should be applied.
-    bright_cleaning_fraction : float
+    bright_cleaning_fraction
         Fraction parameter for `bright_cleaning`. Pixels below
         fraction * (mean charge in the ``bright_cleaning_n_pixels`` brightest pixels)
         will be removed from the cleaned image. Set ``bright_cleaning_threshold`` to None
         if no `bright_cleaning` should be applied.
-    bright_cleaning_threshold : float
+    bright_cleaning_threshold
         Threshold parameter for `bright_cleaning`. Minimum mean charge
         in the ``bright_cleaning_n_pixels`` brightest pixels to apply the cleaning.
         Set to None if no `bright_cleaning` should be applied.
-    largest_island_only : bool
+    largest_island_only
         Set to true to get only largest island.
-    pedestal_factor : float
+    pedestal_factor
         Factor for interleaved pedestal cleaning. It is multiplied by the
         pedestal standard deviation for each pixel to calculate pixelwise picture
         threshold parameters for `tailcuts_clean` considering the current background.
         Has no effect if ``pedestal_std`` is set to None.
-    pedestal_std : np.ndarray | None
+    pedestal_std
         Pedestal standard deviation for each pixel. Used to calculate pixelwise picture
         threshold parameters for `tailcuts_clean` by multiplying it with ``pedestal_factor``
         and clip (limit) the product with ``picture_thresh_min``. If set to None, only
@@ -656,14 +670,14 @@ class ImageCleaner(TelescopeComponent):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope ID used to select the camera geometry and cleaning settings.
-        image : ndarray
+        image
             Integrated pixel charges in photoelectrons, in camera pixel order.
-        arrival_times : ndarray or None, optional
+        arrival_times
             Pulse times in ns in the same pixel order. Timing-based algorithms
             require these values.
-        monitoring : CameraMonitoringContainer or None, optional
+        monitoring
             Camera monitoring data for algorithms that use measurements such as
             the pedestal charge standard deviation.
 
@@ -713,14 +727,14 @@ class TailcutsImageCleaner(ImageCleaner):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope ID used to look up the camera geometry and cleaning thresholds.
-        image : ndarray
+        image
             Integrated pixel charges in photoelectrons, in camera pixel order.
-        arrival_times : ndarray or None, optional
+        arrival_times
             Arrival times supplied through the cleaner interface. This algorithm uses
             the charges and pixel adjacency.
-        monitoring : CameraMonitoringContainer or None, optional
+        monitoring
             Monitoring data supplied through the cleaner interface. Unused by this
             algorithm.
         """
@@ -809,14 +823,14 @@ class NSBImageCleaner(TailcutsImageCleaner):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope ID used to look up the camera geometry and cleaning settings.
-        image : ndarray
+        image
             Integrated pixel charges in photoelectrons, in camera pixel order.
-        arrival_times : ndarray or None, optional
+        arrival_times
             Per-pixel pulse times in ns. Supply these when time-delta cleaning is
             enabled.
-        monitoring : CameraMonitoringContainer or None, optional
+        monitoring
             Camera monitoring data that can supply pedestal charge standard deviations
             for pixel-dependent thresholds.
         """
@@ -861,14 +875,14 @@ class MARSImageCleaner(TailcutsImageCleaner):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope ID used to look up the camera geometry and cleaning thresholds.
-        image : ndarray
+        image
             Integrated pixel charges in photoelectrons, in camera pixel order.
-        arrival_times : ndarray or None, optional
+        arrival_times
             Arrival times supplied through the cleaner interface. This algorithm uses
             the charges and pixel adjacency.
-        monitoring : CameraMonitoringContainer or None, optional
+        monitoring
             Monitoring data supplied through the cleaner interface. Unused by this
             algorithm.
         """
@@ -905,13 +919,13 @@ class FACTImageCleaner(TailcutsImageCleaner):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope ID used to look up the camera geometry and cleaning settings.
-        image : ndarray
+        image
             Integrated pixel charges in photoelectrons, in camera pixel order.
-        arrival_times : ndarray
+        arrival_times
             Per-pixel pulse times in ns. The time-based selection requires this array.
-        monitoring : CameraMonitoringContainer or None, optional
+        monitoring
             Monitoring data supplied through the cleaner interface. Unused by this
             algorithm.
         """
@@ -955,13 +969,13 @@ class TimeConstrainedImageCleaner(TailcutsImageCleaner):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope ID used to look up the camera geometry and cleaning settings.
-        image : ndarray
+        image
             Integrated pixel charges in photoelectrons, in camera pixel order.
-        arrival_times : ndarray
+        arrival_times
             Per-pixel pulse times in ns. The time-based selection requires this array.
-        monitoring : CameraMonitoringContainer or None, optional
+        monitoring
             Monitoring data supplied through the cleaner interface. Unused by this
             algorithm.
         """

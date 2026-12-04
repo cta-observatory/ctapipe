@@ -51,6 +51,11 @@ __all__ = [
 ]
 
 import logging
+from collections.abc import Iterable
+from typing import Any
+
+from astropy.units import PhysicalType
+from traitlets import HasTraits
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +109,7 @@ class AstroQuantity(TraitType):
 
     Parameters
     ----------
-    physical_type : astropy.units.PhysicalType or UnitBase or None, optional
+    physical_type
         Required physical type, or a unit from which to infer it. None accepts any
         physical type.
     **kwargs
@@ -112,7 +117,9 @@ class AstroQuantity(TraitType):
         and ``help``.
     """
 
-    def __init__(self, physical_type=None, **kwargs):
+    def __init__(
+        self, physical_type: PhysicalType | u.UnitBase | None = None, **kwargs: Any
+    ) -> None:
         super().__init__(**kwargs)
         if physical_type is None:
             self.physical_type = None
@@ -144,21 +151,21 @@ class AstroQuantity(TraitType):
             self.physical_type = u.get_physical_type(self.default_value)
 
     @property
-    def info_text(self):
+    def info_text(self) -> str:
         """Describes the type of this traitlet."""
         info = "An ``astropy.units.Quantity`` instance"
         if self.allow_none:
             info += "or None"
         return info
 
-    def validate(self, obj, value):
+    def validate(self, obj: HasTraits, value: object) -> u.Quantity:
         """Validate input as astropy quantity.
 
         Parameters
         ----------
-        obj : traitlets.HasTraits
+        obj
             Object whose quantity trait is being validated.
-        value : object
+        value
             Input accepted by `astropy.units.Quantity`. A mapping is unpacked as
             constructor keyword arguments.
         """
@@ -186,14 +193,14 @@ class AstroQuantity(TraitType):
 class AstroTime(TraitType):
     """A trait representing a point in Time, as understood by ``astropy.time``."""
 
-    def validate(self, obj, value):
+    def validate(self, obj: HasTraits, value: object) -> Time:
         """Try to parse and return an ISO time string
 
         Parameters
         ----------
-        obj : traitlets.HasTraits
+        obj
             Object whose time trait is being validated.
-        value : object
+        value
             Input accepted by `astropy.time.Time`, such as an ISO timestamp or a Time
             instance.
         """
@@ -205,7 +212,7 @@ class AstroTime(TraitType):
             self.error(obj, value)
 
     @property
-    def info_text(self):
+    def info_text(self) -> str:
         """Describes the type of this traitlet."""
         info = "an ISO8601 datestring or Time instance"
         if self.allow_none:
@@ -219,16 +226,16 @@ class Path(TraitType):
 
     Parameters
     ----------
-    default_value : str or bytes or pathlib.Path or None, optional
+    default_value
         Initial value for the path trait.
-    allow_none : bool, optional
+    allow_none
         Allow the value to be None.
-    exists : bool or None, optional
+    exists
         Require the path to exist with True or to be absent with False. None permits
         either.
-    directory_ok : bool, optional
+    directory_ok
         Allow paths that are directories.
-    file_ok : bool, optional
+    file_ok
         Allow paths that are files.
     **kwargs
         Other options forwarded to the base trait, such as ``help``.
@@ -245,13 +252,13 @@ class Path(TraitType):
 
     def __init__(
         self,
-        default_value=None,
-        allow_none=True,
-        exists=None,
-        directory_ok=True,
-        file_ok=True,
-        **kwargs,
-    ):
+        default_value: "str | bytes | pathlib.Path | None" = None,
+        allow_none: bool = True,
+        exists: bool | None = None,
+        directory_ok: bool = True,
+        file_ok: bool = True,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(default_value=default_value, allow_none=allow_none, **kwargs)
 
         if self.default_value is None and not self.allow_none:
@@ -267,7 +274,7 @@ class Path(TraitType):
         self.file_ok = file_ok
 
     @property
-    def info_text(self):
+    def info_text(self) -> str:
         """Describes the type of this traitlet."""
         info = "a pathlib.Path or non-empty str for "
         if self.exists is True:
@@ -289,14 +296,16 @@ class Path(TraitType):
 
         return info
 
-    def validate(self, obj, value):
+    def validate(
+        self, obj: HasTraits, value: "str | bytes | pathlib.Path | None"
+    ) -> pathlib.Path | None:
         """Validate trait value.
 
         Parameters
         ----------
-        obj : traitlets.HasTraits
+        obj
             Object whose path trait is being validated.
-        value : str or bytes or pathlib.Path or None
+        value
             Local path, supported URL, or None when allowed. Environment variables in
             paths are expanded.
         """
@@ -362,7 +371,12 @@ class Path(TraitType):
         return value
 
 
-def create_class_enum_trait(base_class, default_value, help=None, allow_none=False):
+def create_class_enum_trait(
+    base_class: type,
+    default_value: str,
+    help: str | None = None,
+    allow_none: bool = False,
+) -> CaselessStrEnum:
     """Create a configurable CaselessStrEnum traitlet from baseclass
 
     the enumeration should contain all names of non_abstract_children()
@@ -373,13 +387,13 @@ def create_class_enum_trait(base_class, default_value, help=None, allow_none=Fal
 
     Parameters
     ----------
-    base_class : type
+    base_class
         Base class whose nonabstract subclasses supply the allowed names.
-    default_value : str
+    default_value
         Default subclass name, drawn from the available choices.
-    help : str or None, optional
+    help
         Help text for the trait. None builds it from the base class name.
-    allow_none : bool, optional
+    allow_none
         Allow the trait value to be None.
     """
     if help is None:
@@ -514,7 +528,7 @@ class ComponentNameList(List):
             return f"A list of {self.cls} subclasses"
 
 
-def classes_with_traits(base_class):
+def classes_with_traits(base_class: type) -> list[type[HasTraits]]:
     """Find a base class and concrete subclasses that define traits.
 
     If the base class declares a plugin entry point, discover and import its plugins
@@ -522,7 +536,7 @@ def classes_with_traits(base_class):
 
     Parameters
     ----------
-    base_class : type
+    base_class
         Base class from which to discover configurable subclasses, including registered
         plugins when available.
     """
@@ -553,7 +567,9 @@ def classes_with_traits(base_class):
     return with_traits
 
 
-def has_traits(cls, ignore=("config", "parent")):
+def has_traits(
+    cls: type[HasTraits], ignore: Iterable[str] = ("config", "parent")
+) -> bool:
     """True if cls has any traits apart from the usual ones
 
     all our components have at least 'config' and 'parent' as traitlets
@@ -562,9 +578,9 @@ def has_traits(cls, ignore=("config", "parent")):
 
     Parameters
     ----------
-    cls : type[traitlets.HasTraits]
+    cls
         Class to inspect for trait names.
-    ignore : iterable of str, optional
+    ignore
         Names to omit when checking for traits.
     """
     return bool(set(cls.class_trait_names()) - set(ignore))
@@ -580,7 +596,7 @@ class FloatTelescopeParameter(TelescopeParameter):
         as ``default_value`` and ``help``.
     """
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         """Initialize a floating-point telescope parameter.
 
         Parameters
@@ -602,7 +618,7 @@ class IntTelescopeParameter(TelescopeParameter):
         as ``default_value`` and ``help``.
     """
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         """Initialize an integer telescope parameter.
 
         Parameters
@@ -624,7 +640,7 @@ class BoolTelescopeParameter(TelescopeParameter):
         as ``default_value`` and ``help``.
     """
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         """Initialize a boolean telescope parameter.
 
         Parameters

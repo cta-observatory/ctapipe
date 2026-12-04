@@ -2,9 +2,13 @@
 High level image processing  (ImageProcessor Component)
 """
 
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
+from traitlets.config import Config
 
 from ctapipe.coordinates import TelescopeFrame
+from ctapipe.core.component import Component
 
 from ..containers import (
     ImageParametersContainer,
@@ -25,6 +29,9 @@ from .modifications import ImageModifier
 from .morphology import morphology_parameters
 from .statistics import descriptive_statistics
 from .timing import timing_parameters
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 # avoid use of base containers for unparameterized images
 DEFAULT_IMAGE_PARAMETERS = ImageParametersContainer()
@@ -61,12 +68,12 @@ class ImageProcessor(TelescopeComponent):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray supplying camera geometry for image cleaning and parameterization in
         the telescope frame.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -83,8 +90,12 @@ class ImageProcessor(TelescopeComponent):
     ).tag(config=True)
 
     def __init__(
-        self, subarray: SubarrayDescription, config=None, parent=None, **kwargs
-    ):
+        self,
+        subarray: SubarrayDescription,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Set up image cleaning, modification, and parameterization.
 
@@ -93,12 +104,12 @@ class ImageProcessor(TelescopeComponent):
 
         Parameters
         ----------
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             Telescope and camera descriptions used for processing and for resolving
             telescope-dependent settings.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration. Mutually exclusive with
             ``config``.
         **kwargs
@@ -121,13 +132,13 @@ class ImageProcessor(TelescopeComponent):
             for tel_id in self.subarray.tel
         }
 
-    def __call__(self, event: SubarrayEventContainer):
+    def __call__(self, event: SubarrayEventContainer) -> None:
         """
         Clean and parameterize the DL1 images for all telescopes in an event.
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             Event with DL1 camera images. The telescope images may be modified,
             and their cleaning masks and image parameters are set in place.
 

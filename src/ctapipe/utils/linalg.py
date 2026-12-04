@@ -2,12 +2,13 @@
 
 import numpy as np
 from astropy.coordinates import Angle
+from astropy.units import Quantity
 from numpy import cos, sin
 
 __all__ = ["rotation_matrix_2d", "length", "normalise", "angle"]
 
 
-def rotation_matrix_2d(angle):
+def rotation_matrix_2d(angle: Quantity | str) -> np.ndarray:
     """Construct a matrix for a clockwise rotation in two dimensions.
 
     The angle can be any value accepted by `astropy.coordinates.Angle`. The result is a
@@ -15,32 +16,32 @@ def rotation_matrix_2d(angle):
 
     Parameters
     ----------
-    angle : astropy.units.Quantity or str
+    angle
         Rotation angle accepted by `astropy.coordinates.Angle`.
     """
     psi = Angle(angle).rad
     return np.array([[cos(psi), -sin(psi)], [sin(psi), cos(psi)]])
 
 
-def length(vec):
+def length(vec: np.ndarray) -> np.floating:
     """Compute the Euclidean norm of an array.
 
     The norm is the square root of the inner product of the array with itself.
 
     Parameters
     ----------
-    vec : ndarray
+    vec
         Vector whose Euclidean norm is requested.
     """
     return vec.dot(vec) ** 0.5
 
 
-def normalise(vec):
+def normalise(vec: np.ndarray) -> np.ndarray:
     """Sets the length of the vector to 1 without changing its direction
 
     Parameters
     ----------
-    vec : ndarray
+    vec
         Vector to normalize.
 
     Returns
@@ -53,7 +54,7 @@ def normalise(vec):
         return vec
 
 
-def angle(v1, v2):
+def angle(v1: np.ndarray, v2: np.ndarray) -> float:
     """Compute the angle between two Cartesian vectors in radians.
 
     The cosine is clipped to the range from minus one to one before applying the inverse
@@ -61,9 +62,9 @@ def angle(v1, v2):
 
     Parameters
     ----------
-    v1 : ndarray
+    v1
         First Cartesian vector.
-    v2 : ndarray
+    v2
         Second Cartesian vector.
 
     Returns

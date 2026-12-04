@@ -9,6 +9,7 @@ import uuid
 import warnings
 from contextlib import ExitStack
 from pathlib import Path
+from typing import Any
 
 import ctao_datamodel.models.dataproducts as dp
 import tables
@@ -149,7 +150,7 @@ class HDF5Merger(Component):
 
     Parameters
     ----------
-    output_path : str or pathlib.Path or None, optional
+    output_path
         Destination HDF5 file. With None, use the configured output path.
     **kwargs
         Component configuration and trait values such as ``merge_strategy``, ``append``,
@@ -249,7 +250,7 @@ class HDF5Merger(Component):
         ),
     ).tag(config=True)
 
-    def __init__(self, output_path=None, **kwargs):
+    def __init__(self, output_path: str | Path | None = None, **kwargs: Any) -> None:
         # enable using output_path as posarg
         if output_path not in {None, traits.Undefined}:
             kwargs["output_path"] = output_path
@@ -321,13 +322,13 @@ class HDF5Merger(Component):
             self._check_obs_ids(self.h5file)
             self._n_merged += 1
 
-    def __call__(self, other: str | Path | tables.File):
+    def __call__(self, other: str | Path | tables.File) -> None:
         """
         Append file ``other`` to the output file
 
         Parameters
         ----------
-        other : str or pathlib.Path or tables.File
+        other
             ctapipe HDF5 input file to merge, as a path or open read handle.
         """
         exit_stack = ExitStack()
@@ -891,7 +892,7 @@ class HDF5Merger(Component):
     def __exit__(self, exc_type, exc_value, traceback):
         self.close()
 
-    def close(self):
+    def close(self) -> None:
         """Close the merged HDF5 file and record its path in provenance."""
         if hasattr(self, "h5file"):
             self.h5file.close()

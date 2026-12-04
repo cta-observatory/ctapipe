@@ -2,10 +2,13 @@
 Handles reading of different event/waveform containing files
 """
 
+import pathlib
 import warnings
 from abc import abstractmethod
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
+from typing import TYPE_CHECKING, Any, Self
 
+from traitlets.config import Config
 from traitlets.config.loader import LazyConfigValue
 
 from ctapipe.atmosphere import AtmosphereDensityProfile
@@ -23,6 +26,9 @@ from ..core.traits import CInt, Int, Path, Set, TraitError, Undefined
 from ..exceptions import InputMissing
 from ..instrument import SubarrayDescription
 from .datalevels import DataLevel
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = ["EventSource"]
 
@@ -83,11 +89,11 @@ class EventSource(Component):
 
     Parameters
     ----------
-    input_url : str or pathlib.Path or None, optional
+    input_url
         Path to the input event file. If omitted, use the configured input.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent supplying configuration and logging. Mutually exclusive with
         ``config``.
     **kwargs
@@ -119,7 +125,13 @@ class EventSource(Component):
         ),
     ).tag(config=True)
 
-    def __new__(cls, input_url=Undefined, config=None, parent=None, **kwargs):
+    def __new__(
+        cls,
+        input_url: str | pathlib.Path | None = Undefined,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> Self:
         """
         Construct an event source compatible with the input.
 
@@ -128,12 +140,12 @@ class EventSource(Component):
 
         Parameters
         ----------
-        input_url : str or pathlib.Path or None, optional
+        input_url
             Input path used to select a compatible source. If omitted, resolve the path
             from the configuration.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration and logging.
             Mutually exclusive with ``config``.
         **kwargs
@@ -155,7 +167,13 @@ class EventSource(Component):
         subcls = cls._find_compatible_source(input_url)
         return super().__new__(subcls)
 
-    def __init__(self, input_url=None, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        input_url: str | pathlib.Path | None = None,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         # traitlets differentiates between not getting the kwarg
         # and getting the kwarg with a None value.
         # the latter overrides the value in the config with None, the former
@@ -172,7 +190,7 @@ class EventSource(Component):
 
     @staticmethod
     @abstractmethod
-    def is_compatible(file_path):
+    def is_compatible(file_path: str | pathlib.Path) -> bool:
         """
         Abstract method to be defined in child class.
 
@@ -181,7 +199,7 @@ class EventSource(Component):
 
         Parameters
         ----------
-        file_path : str
+        file_path
             File path to the event file.
 
         Returns
@@ -191,7 +209,7 @@ class EventSource(Component):
         """
 
     @property
-    def is_stream(self):
+    def is_stream(self) -> bool:
         """
         Indicate whether the input is a stream.
 
@@ -266,13 +284,13 @@ class EventSource(Component):
         tuple[ctapipe.io.DataLevel]
         """
 
-    def has_any_datalevel(self, datalevels) -> bool:
+    def has_any_datalevel(self, datalevels: Iterable[DataLevel]) -> bool:
         """
         Check if any of `datalevels` is in self.datalevels
 
         Parameters
         ----------
-        datalevels : Iterable
+        datalevels
             Iterable of datalevels
         """
         return any(dl in self.datalevels for dl in datalevels)
@@ -424,7 +442,7 @@ class EventSource(Component):
 
         return input_url
 
-    def close(self):
+    def close(self) -> None:
         """Close this event source.
 
         No-op by default. Should be overridden by sources needing a cleanup-step

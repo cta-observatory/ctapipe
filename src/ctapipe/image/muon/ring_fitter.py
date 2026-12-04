@@ -6,9 +6,12 @@ interface and supports using the former to initialize the latter.
 
 import numpy as np
 import traitlets as traits
+from astropy.units import Quantity
+from numpy.typing import NDArray
 
 from ctapipe.containers import MuonRingContainer
 from ctapipe.core import Component
+from ctapipe.instrument.camera.geometry import CameraGeometry
 
 from .fitting import kundu_chaudhuri_circle_fit, taubin_circle_fit
 
@@ -53,20 +56,22 @@ def taubin(fov_lon, fov_lat, weights, mask):
     return taubin_circle_fit(fov_lon, fov_lat, mask)
 
 
-def kundu_chaudhuri_taubin(fov_lon, fov_lat, weights, mask):
+def kundu_chaudhuri_taubin(
+    fov_lon: Quantity, fov_lat: Quantity, weights: np.ndarray, mask: NDArray[np.bool_]
+) -> tuple[Quantity, Quantity, Quantity, Quantity, Quantity, Quantity]:
     """Fit a circle with Taubin refinement after an initial Kundu-Chaudhuri fit.
 
     The fit accepts field-of-view longitude and latitude, weights, and a mask.
 
     Parameters
     ----------
-    fov_lon : astropy.units.Quantity
+    fov_lon
         Field-of-view longitude of each camera pixel.
-    fov_lat : astropy.units.Quantity
+    fov_lat
         Field-of-view latitude of each camera pixel.
-    weights : ndarray
+    weights
         Pixel weights, typically the integrated charges used in the circle fit.
-    mask : ndarray of bool
+    mask
         Mask selecting the pixels used to fit the ring.
     """
     taubin_r_initial, xc_initial, yc_initial, _, _, _ = kundu_chaudhuri_circle_fit(
@@ -98,18 +103,23 @@ class MuonRingFitter(Component):
         default_value="kundu_chaudhuri_taubin",
     ).tag(config=True)
 
-    def __call__(self, geom, image, clean_mask):
+    def __call__(
+        self,
+        geom: CameraGeometry,
+        image: NDArray[np.float32],
+        clean_mask: NDArray[np.bool_],
+    ) -> MuonRingContainer:
         """
         Perform a circle fit to ``image`` with the chosen ``fit_method``.
 
         Parameters
         ----------
-        geom : CameraGeometry
+        geom
             Defines the pixel coordinates.
             Must be in the `ctapipe.coordinates.TelescopeFrame`
-        image : np.ndarray[np.float32]
+        image
             Image intensity values
-        clean_mask : np.array([],dtype=bool)
+        clean_mask
             Boolean mask of clean pixels, where True means the pixel contains signal.
             This can be generated using a `ctapipe.image.ImageCleaner`.
 

@@ -195,7 +195,7 @@ class ProcessorTool(Tool):
     )
 
     @override
-    def setup(self):
+    def setup(self) -> None:
         # setup components:
         try:
             self.event_source = self.enter_context(EventSource(parent=self))
@@ -306,7 +306,7 @@ class ProcessorTool(Tool):
             self._monitoring_sources.append(mon_source)
 
     @property
-    def should_compute_dl2(self):
+    def should_compute_dl2(self) -> bool:
         """Returns true if we should compute DL2 info"""
         if self.force_recompute_dl2:
             return True
@@ -314,7 +314,7 @@ class ProcessorTool(Tool):
         return self.write.write_dl2
 
     @property
-    def should_compute_dl1(self):
+    def should_compute_dl1(self) -> bool:
         """Returns true if we should compute DL1 info"""
         if self.force_recompute_dl1:
             return True
@@ -329,7 +329,7 @@ class ProcessorTool(Tool):
         )
 
     @property
-    def should_calibrate(self):
+    def should_calibrate(self) -> bool:
         """Returns true if data should be calibrated"""
         if self.force_recompute_dl1:
             return True
@@ -346,7 +346,7 @@ class ProcessorTool(Tool):
         return False
 
     @property
-    def should_compute_muon_parameters(self):
+    def should_compute_muon_parameters(self) -> bool:
         """Returns true if we should compute muon parameters info"""
         if self.write.write_muon_parameters:
             return True
@@ -379,7 +379,7 @@ class ProcessorTool(Tool):
                     append=True,
                 )
 
-    def start(self):
+    def start(self) -> None:
         """
         Process events
         """
@@ -428,7 +428,7 @@ class ProcessorTool(Tool):
 
             self.write(event)
 
-    def finish(self):
+    def finish(self) -> None:
         """
         Last steps after processing events.
         """

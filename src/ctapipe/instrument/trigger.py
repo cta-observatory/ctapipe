@@ -4,11 +4,16 @@ Filter telescope events by event type and enforce configurable minimum
 multiplicities for the array and for individual telescope types.
 """
 
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
 from ..containers import EventType, SubarrayEventContainer
 from ..core import TelescopeComponent
 from ..core.traits import Int, IntTelescopeParameter, Set, UseEnum
+
+if TYPE_CHECKING:
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 __all__ = ["SoftwareTrigger"]
 
@@ -56,7 +61,7 @@ class SoftwareTrigger(TelescopeComponent):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray supplying telescope types and IDs for multiplicity checks.
     *args
         Positional configuration arguments forwarded to the telescope component.
@@ -90,7 +95,9 @@ class SoftwareTrigger(TelescopeComponent):
         help="If given, filter out telescope events that do not match any of the given event types.",
     ).tag(config=True)
 
-    def __init__(self, subarray, *args, **kwargs):
+    def __init__(
+        self, subarray: "SubarrayDescription", *args: Any, **kwargs: Any
+    ) -> None:
         super().__init__(subarray, *args, **kwargs)
 
         if self.allowed_telescope_event_types is not None:
@@ -139,7 +146,7 @@ class SoftwareTrigger(TelescopeComponent):
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             Event containing the subarray DL0 trigger list. For accepted events, the
             trigger updates the telescope data selection in place.
 

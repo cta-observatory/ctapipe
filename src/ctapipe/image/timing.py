@@ -5,6 +5,10 @@ Image timing-based shower image parametrization.
 import astropy.units as u
 import numpy as np
 from numba import njit
+from numpy.typing import ArrayLike
+
+from ctapipe.containers import HillasParametersContainer
+from ctapipe.instrument.camera.geometry import CameraGeometry
 
 from ..containers import TimingParametersContainer
 from ..core.env import CTAPIPE_DISABLE_NUMBA_CACHE
@@ -29,26 +33,33 @@ def rmse(truth, prediction):
     return np.sqrt(np.mean((truth - prediction) ** 2))
 
 
-def timing_parameters(geom, image, peak_time, hillas_parameters, cleaning_mask=None):
+def timing_parameters(
+    geom: CameraGeometry,
+    image: ArrayLike,
+    peak_time: ArrayLike,
+    hillas_parameters: HillasParametersContainer,
+    cleaning_mask: ArrayLike | None = None,
+) -> TimingParametersContainer:
     """
     Function to extract timing parameters from a cleaned image.
 
     Parameters
     ----------
-    geom : ctapipe.instrument.CameraGeometry
+    geom
         Camera geometry transformed to
         `~ctapipe.coordinates.TelescopeFrame`. The pixel coordinates must have
         angular units and use the same frame as ``hillas_parameters``.
-    image : array_like
+    image
         Pixel values
-    peak_time : array_like
+    peak_time
         Time of the pulse extracted from each pixels waveform
-    hillas_parameters : ctapipe.containers.HillasParametersContainer
+    hillas_parameters
         Result of :func:`~ctapipe.image.hillas_parameters` for ``geom``, with
         angular coordinates in the same telescope frame.
-    cleaning_mask : array_like of bool, optional
+    cleaning_mask
         The pixels that survived cleaning, e.g. tailcuts_clean
         The non-masked pixels must verify signal > 0
+        Use boolean values in the mask.
 
     Returns
     -------

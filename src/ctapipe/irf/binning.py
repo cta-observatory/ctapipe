@@ -2,13 +2,18 @@
 
 import logging
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 import astropy.units as u
 import numpy as np
+from traitlets.config import Config
 
 from ..compat import COPY_IF_NEEDED
 from ..core import Component
 from ..core.traits import AstroQuantity, Int
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = [
     "ResultValidRange",
@@ -23,21 +28,26 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 
-def check_bins_in_range(bins, valid_range, source="result", raise_error=True):
+def check_bins_in_range(
+    bins: u.Quantity,
+    valid_range: "ResultValidRange",
+    source: str = "result",
+    raise_error: bool = True,
+) -> None:
     """
     Warn or raise an error when bin edges lie outside the valid range.
 
     Parameters
     ----------
-    bins : u.Quantity
+    bins
         The bins to be checked.
-    valid_range : ctapipe.irf.ResultValidRange
+    valid_range
         Range for which bins are valid.
         E.g. the range in which G/H cuts are calculated.
-    source : str
+    source
         Description of which bins are being checked to give useful
         warnings/ error messages.
-    raise_error : bool
+    raise_error
         Whether to raise an error (True) or give a warning (False) if
         ``bins`` exceed ``valid_range``.
     """
@@ -60,7 +70,9 @@ def check_bins_in_range(bins, valid_range, source="result", raise_error=True):
 
 
 @u.quantity_input(e_min=u.TeV, e_max=u.TeV)
-def make_bins_per_decade(e_min, e_max, n_bins_per_decade=5):
+def make_bins_per_decade(
+    e_min: u.Quantity, e_max: u.Quantity, n_bins_per_decade: int = 5
+) -> u.Quantity:
     """
     Create logarithmic energy bins with the specified outer edges.
 
@@ -73,11 +85,11 @@ def make_bins_per_decade(e_min, e_max, n_bins_per_decade=5):
 
     Parameters
     ----------
-    e_min : u.Quantity[energy]
+    e_min
         Minimum energy, inclusive
-    e_max : u.Quantity[energy]
+    e_max
         Maximum energy, inclusive
-    n_bins_per_decade : int
+    n_bins_per_decade
         Minimum number of bins per decade
 
     Returns
@@ -114,9 +126,9 @@ class DefaultTrueEnergyBins(Component):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -142,7 +154,12 @@ class DefaultTrueEnergyBins(Component):
         default_value=10,
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
         self.true_energy_bins = make_bins_per_decade(
             self.true_energy_min.to(u.TeV),
@@ -156,9 +173,9 @@ class DefaultRecoEnergyBins(Component):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -184,7 +201,12 @@ class DefaultRecoEnergyBins(Component):
         default_value=5,
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
         self.reco_energy_bins = make_bins_per_decade(
             self.reco_energy_min.to(u.TeV),
@@ -214,7 +236,7 @@ class DefaultFoVOffsetBins(Component):
     ).tag(config=True)
 
     @property
-    def fov_offset_bins(self):
+    def fov_offset_bins(self) -> u.Quantity:
         """Return evenly spaced field-of-view offset bin edges in degrees."""
         return u.Quantity(
             np.linspace(
@@ -239,7 +261,7 @@ class DefaultFoVPhiBins(Component):
     ).tag(config=True)
 
     @property
-    def fov_phi_bins(self):
+    def fov_phi_bins(self) -> u.Quantity:
         """Return uniform field-of-view azimuth bin edges from 0 to 360 degrees."""
         return u.Quantity(
             np.linspace(

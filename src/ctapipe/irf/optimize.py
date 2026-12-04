@@ -1,9 +1,10 @@
 """module containing optimization related functions and classes"""
 
 import operator
+import pathlib
 from abc import abstractmethod
 from collections.abc import Sequence
-from typing import override
+from typing import TYPE_CHECKING, Any, Self, override
 
 import astropy.units as u
 import numpy as np
@@ -11,11 +12,15 @@ from astropy.io import fits
 from astropy.table import QTable, Table
 from pyirf.cut_optimization import optimize_cuts, optimize_gh_cut
 from pyirf.cuts import calculate_percentile_cut, evaluate_binned_cut
+from traitlets.config import Config
 
 from ..core import Component, QualityQuery
 from ..core.traits import AstroQuantity, Float, Int, List, Path
 from ..io.dl2_tables_preprocessing import DL2EventQualityQuery
 from .binning import DefaultRecoEnergyBins, ResultValidRange
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = [
     "CutOptimizerBase",
@@ -34,25 +39,25 @@ class OptimizationResult:
 
     Parameters
     ----------
-    valid_energy_min : astropy.units.Quantity
+    valid_energy_min
         Lower reconstructed-energy bound of the valid cut range.
-    valid_energy_max : astropy.units.Quantity
+    valid_energy_max
         Upper reconstructed-energy bound of the valid cut range.
-    valid_offset_min : astropy.units.Quantity
+    valid_offset_min
         Lower field-of-view offset bound of the valid cut range.
-    valid_offset_max : astropy.units.Quantity
+    valid_offset_max
         Upper field-of-view offset bound of the valid cut range.
-    gh_cuts : astropy.table.QTable
+    gh_cuts
         Gammaness thresholds binned in reconstructed energy.
-    clf_prefix : str
+    clf_prefix
         Classifier prefix identifying the gammaness predictions to which these cuts
         apply.
-    quality_query : QualityQuery or sequence or None, optional
+    quality_query
         Quality criteria to apply before the optimized cuts, as a query or pairs of
         names and expressions.
-    spatial_selection_table : astropy.table.QTable or None, optional
+    spatial_selection_table
         Energy-dependent spatial cuts on the angular separation from the source.
-    multiplicity_cuts : astropy.table.QTable or None, optional
+    multiplicity_cuts
         Energy-dependent telescope multiplicity cuts, if available.
     """
 
@@ -111,9 +116,9 @@ class OptimizationResult:
 
         Parameters
         ----------
-        output_name : str or pathlib.Path
+        output_name
             Destination FITS file for the cut tables and selection metadata.
-        overwrite : bool, optional
+        overwrite
             Replace an existing FITS file if True.
         """
         cut_expr_tab = Table(
@@ -155,12 +160,12 @@ class OptimizationResult:
         fits.HDUList(hdus).writeto(output_name, overwrite=overwrite)
 
     @classmethod
-    def read(cls, file_name):
+    def read(cls, file_name: str | pathlib.Path) -> Self:
         """Read an ``OptimizationResult`` from a file in FITS format.
 
         Parameters
         ----------
-        file_name : str or pathlib.Path
+        file_name
             FITS file containing a serialized optimization result.
         """
         with fits.open(file_name) as hdul:
@@ -226,13 +231,13 @@ class CutOptimizerBase(DefaultRecoEnergyBins):
 
         Parameters
         ----------
-        events : dict[str, astropy.table.QTable]
+        events
             Dictionary containing tables of events used for calculating cuts.
             This has to include "signal" events and can include "background" events.
-        quality_query : ctapipe.io.DL2EventPreprocessor
+        quality_query
             ``ctapipe.core.QualityQuery`` subclass containing preselection
             criteria for events.
-        clf_prefix : str
+        clf_prefix
             Prefix of the output from the G/H classifier for which the
             cut will be optimized.
         """
@@ -257,7 +262,12 @@ class GhPercentileCutCalculator(Component):
         help="Percent of events in each energy bin to keep after the G/H cut",
     ).tag(config=True)
 
-    def __call__(self, gammaness, reco_energy, reco_energy_bins):
+    def __call__(
+        self,
+        gammaness: np.ndarray,
+        reco_energy: u.Quantity,
+        reco_energy_bins: u.Quantity,
+    ) -> QTable:
         """
         Compute lower gammaness thresholds in reconstructed energy bins.
 
@@ -267,11 +277,11 @@ class GhPercentileCutCalculator(Component):
 
         Parameters
         ----------
-        gammaness : ndarray
+        gammaness
             Gamma-ray classification score for each event.
-        reco_energy : astropy.units.Quantity
+        reco_energy
             Reconstructed energy for each event.
-        reco_energy_bins : astropy.units.Quantity
+        reco_energy_bins
             Edges of the reconstructed energy bins.
 
         Returns
@@ -332,7 +342,9 @@ class ThetaPercentileCutCalculator(Component):
         help="Percent of events in each energy bin to keep after the theta cut",
     ).tag(config=True)
 
-    def __call__(self, theta, reco_energy, reco_energy_bins):
+    def __call__(
+        self, theta: u.Quantity, reco_energy: u.Quantity, reco_energy_bins: u.Quantity
+    ) -> QTable:
         """
         Compute upper angular separation thresholds in reconstructed energy bins.
 
@@ -342,12 +354,12 @@ class ThetaPercentileCutCalculator(Component):
 
         Parameters
         ----------
-        theta : astropy.units.Quantity
+        theta
             Angular separation between the reconstructed direction and the source
             position for each event.
-        reco_energy : astropy.units.Quantity
+        reco_energy
             Reconstructed energy for each event.
-        reco_energy_bins : astropy.units.Quantity
+        reco_energy_bins
             Edges of the reconstructed energy bins.
 
         Returns
@@ -381,9 +393,9 @@ class PercentileCuts(CutOptimizerBase):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -392,7 +404,12 @@ class PercentileCuts(CutOptimizerBase):
         their settings through the component configuration.
     """
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
         self.gh_cut_calculator = GhPercentileCutCalculator(parent=self)
         self.theta_cut_calculator = ThetaPercentileCutCalculator(parent=self)
@@ -502,9 +519,9 @@ class PointSourceSensitivityGhOptimizer(PointSourceSensitivityOptimizerBase):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -517,7 +534,12 @@ class PointSourceSensitivityGhOptimizer(PointSourceSensitivityOptimizerBase):
         default_value=0.4, help="Start value of gamma efficiency before optimization"
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
         self.theta_cut_calculator = ThetaPercentileCutCalculator(parent=self)
 

@@ -3,8 +3,16 @@ Handles seeking to a particular event in a `ctapipe.io.EventSource`
 """
 
 from copy import deepcopy
+from typing import TYPE_CHECKING, Any
 
+from traitlets.config import Config
+
+from ctapipe.containers import SubarrayEventContainer
 from ctapipe.core import Component
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
+    from ctapipe.io.eventsource import EventSource
 
 __all__ = ["EventSeeker"]
 
@@ -44,18 +52,24 @@ class EventSeeker(Component):
 
     Parameters
     ----------
-    event_source : EventSource
+    event_source
         Source to seek within. Backward seeks require a source that can restart.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
         Trait values that override the configuration.
     """
 
-    def __init__(self, event_source, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        event_source: "EventSource",
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Initialize the event seeker with an input source.
 
@@ -63,15 +77,15 @@ class EventSeeker(Component):
 
         Parameters
         ----------
-        event_source : `ctapipe.io.eventsource.EventSource`
+        event_source
             A subclass of `ctapipe.io.eventsource.EventSource` that
             defines how the event container is filled for a particular file
             format
-        config : traitlets.loader.Config
+        config
             Configuration specified by config file or cmdline arguments.
             Used to set traitlet values.
             Set to None if no configuration to pass.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent supplying configuration and logging. Mutually exclusive with
             ``config``.
         **kwargs
@@ -103,13 +117,13 @@ class EventSeeker(Component):
             self._current_event = event
             yield event
 
-    def get_event_index(self, event_index):
+    def get_event_index(self, event_index: int) -> SubarrayEventContainer:
         """
         Obtain the event via its event index
 
         Parameters
         ----------
-        event_index : int
+        event_index
             The event_index to seek.
 
         Returns
@@ -134,13 +148,13 @@ class EventSeeker(Component):
         self._current_event = event
         return deepcopy(event)
 
-    def get_event_id(self, event_id):
+    def get_event_id(self, event_id: int) -> SubarrayEventContainer:
         """
         Obtain the event via its event id
 
         Parameters
         ----------
-        event_id : int
+        event_id
             The event_id to seek.
 
         Returns

@@ -56,7 +56,7 @@ energy and FOV coordinate columns to use. The interface is as follows:
 
 from abc import abstractmethod
 from collections.abc import Callable
-from typing import override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 from astropy import units as u
@@ -65,11 +65,15 @@ from pyirf.binning import OVERFLOW_INDEX, UNDERFLOW_INDEX, calculate_bin_indices
 from pyirf.spectral import (
     calculate_event_weights,
 )
+from traitlets.config import Config
 
 from ..core import Component, traits
 from ..core.feature_generator import shallow_copy_table
 from .binning import DefaultFoVOffsetBins
 from .spectra import Spectra, spectrum_from_name
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = [
     "EventWeighter",
@@ -83,12 +87,12 @@ class EventWeighter(Component):
 
     Parameters
     ----------
-    source_spectrum : callable
+    source_spectrum
         Simulated differential spectrum, evaluated at energies given as quantities, for
         calculating the spectral weights.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -116,22 +120,22 @@ class EventWeighter(Component):
     def __init__(
         self,
         source_spectrum: Callable[[u.Quantity], u.Quantity],
-        config=None,
-        parent=None,
-        **kwargs,
-    ):
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Set up the simulated and target spectra for event weighting.
 
         Parameters
         ----------
-        source_spectrum : callable
+        source_spectrum
             Simulated spectrum evaluated at photon or particle energies supplied
             as quantities. The target spectrum is selected by
             ``target_spectrum_name``.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration. Mutually exclusive with
             ``config``.
         **kwargs
@@ -152,7 +156,7 @@ class EventWeighter(Component):
 
         Parameters
         ----------
-        events_table : astropy.table.Table
+        events_table
             Event table containing the configured energy column and any additional
             columns needed by the weighting algorithm.
         """

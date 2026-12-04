@@ -105,7 +105,7 @@ class EventSelectionOptimizer(Tool):
 
     classes = [DL2EventLoader] + classes_with_traits(CutOptimizerBase)
 
-    def setup(self):
+    def setup(self) -> None:
         """
         Initialize components from config.
         """
@@ -142,7 +142,7 @@ class EventSelectionOptimizer(Tool):
             else:
                 self.log.warning("Optimizing cuts without electron file.")
 
-    def start(self):
+    def start(self) -> None:
         """
         Load events and optimize g/h (and theta) cuts.
         """
@@ -214,7 +214,7 @@ class EventSelectionOptimizer(Tool):
             clf_prefix=self.event_loaders["gammas"].epp.gammaness_classifier,
         )
 
-    def finish(self):
+    def finish(self) -> None:
         """
         Write optimized cuts to the output file.
         """

@@ -1,7 +1,7 @@
 """Components to generate benchmarks"""
 
 from abc import abstractmethod
-from typing import override
+from typing import TYPE_CHECKING, Any, override
 
 import astropy.units as u
 import numpy as np
@@ -15,10 +15,16 @@ from pyirf.binning import (
     split_bin_lo_hi,
 )
 from pyirf.sensitivity import calculate_sensitivity, estimate_background
+from traitlets.config import Config
+
+from ctapipe.core.component import Component
 
 from ..core.traits import Bool, Float, List
 from .binning import DefaultFoVOffsetBins, DefaultRecoEnergyBins, DefaultTrueEnergyBins
 from .spectra import ENERGY_FLUX_UNIT, FLUX_UNIT, SPECTRA, Spectra
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = [
     "EnergyBiasResolutionMakerBase",
@@ -51,9 +57,9 @@ class EnergyBiasResolutionMakerBase(DefaultTrueEnergyBins):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -61,7 +67,12 @@ class EnergyBiasResolutionMakerBase(DefaultTrueEnergyBins):
         bounds and the number of bins per decade.
     """
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
 
     @abstractmethod
@@ -73,9 +84,9 @@ class EnergyBiasResolutionMakerBase(DefaultTrueEnergyBins):
 
         Parameters
         ----------
-        events : astropy.table.QTable
+        events
             Reconstructed events to be used.
-        extname : str
+        extname
             Name of the BinTableHDU.
 
         Returns
@@ -90,9 +101,9 @@ class EnergyBiasResolution2dMaker(EnergyBiasResolutionMakerBase, DefaultFoVOffse
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -100,7 +111,12 @@ class EnergyBiasResolution2dMaker(EnergyBiasResolutionMakerBase, DefaultFoVOffse
         bounds and the field-of-view offset bins.
     """
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
 
     @override
@@ -136,9 +152,9 @@ class AngularResolutionMakerBase(DefaultTrueEnergyBins, DefaultRecoEnergyBins):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -157,7 +173,12 @@ class AngularResolutionMakerBase(DefaultTrueEnergyBins, DefaultRecoEnergyBins):
         help="Quantiles for which the containment radius should be calculated.",
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
 
     @abstractmethod
@@ -169,9 +190,9 @@ class AngularResolutionMakerBase(DefaultTrueEnergyBins, DefaultRecoEnergyBins):
 
         Parameters
         ----------
-        events : astropy.table.QTable
+        events
             Reconstructed events to be used.
-        extname : str
+        extname
             Name of the BinTableHDU.
 
         Returns
@@ -188,9 +209,9 @@ class AngularResolution2dMaker(AngularResolutionMakerBase, DefaultFoVOffsetBins)
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -198,7 +219,12 @@ class AngularResolution2dMaker(AngularResolutionMakerBase, DefaultFoVOffsetBins)
         offset bins and the containment fractions in ``quantiles``.
     """
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
 
     @override
@@ -254,9 +280,9 @@ class SensitivityMakerBase(DefaultRecoEnergyBins):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -269,7 +295,12 @@ class SensitivityMakerBase(DefaultRecoEnergyBins):
         help="Size ratio of on region / off region.",
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
         # We overwrite reco_energy_bins here to conform with CTAO requirements.
         # This class still inherits from DefaultRecoEnergyBins to be able to use
@@ -298,15 +329,15 @@ class SensitivityMakerBase(DefaultRecoEnergyBins):
 
         Parameters
         ----------
-        signal_events : astropy.table.QTable
+        signal_events
             Reconstructed signal events to be used.
-        background_events : astropy.table.QTable
+        background_events
             Reconstructed background events to be used.
-        spatial_selection_table : QTable
+        spatial_selection_table
             Direction cut that was applied on ``signal_events``.
-        gamma_spectrum : ctapipe.irf.Spectra
+        gamma_spectrum
             Spectra by which to scale the relative sensitivity to get the flux sensitivity.
-        extname : str
+        extname
             Name of the BinTableHDU.
 
         Returns
@@ -321,9 +352,9 @@ class Sensitivity2dMaker(SensitivityMakerBase, DefaultFoVOffsetBins):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -332,7 +363,12 @@ class Sensitivity2dMaker(SensitivityMakerBase, DefaultFoVOffsetBins):
         ratio ``alpha``.
     """
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
 
     @override

@@ -7,6 +7,7 @@ can be nested or grouped in maps keyed by identifiers such as telescope ID.
 import logging
 import warnings
 from collections import defaultdict
+from collections.abc import Iterator, KeysView
 from enum import Enum, auto
 from functools import partial
 from inspect import isclass
@@ -60,26 +61,26 @@ class Field[T]:
         The value passed to ``default`` should be immutable, as it is
         assigned as is to each new container instance.
         For mutable default values, use ``default_factory`` instead.
-    description : str
+    description
         Help text associated with the item
-    default_factory : Callable
+    default_factory
         A callable providing a fresh instance as default value.
-    unit : str or astropy.units.core.UnitBase
+    unit
         unit to convert to when writing output, or None for no conversion
-    ucd : str
+    ucd
         universal content descriptor (see Virtual Observatory standards)
-    dtype : None or np.dtype
+    dtype
         expected data type of the value, None to ignore in validation.
         Means value is expected to be a numpy array or astropy quantity
-    type : type
+    type
         expected type of value
-    ndim : int or None
+    ndim
         expected dimensionality of the data, for arrays, None to ignore
-    allow_none : bool
+    allow_none
         if the value of None is given to this Field, skip validation
-    max_length : int or None
+    max_length
         For string fields, the maximum number of bytes in the UTF-8 encoding.
-    time_resolution : TimeResolution | None
+    time_resolution
         For time fields, whether to serialize as high or low resolution
         timestamp.
     """
@@ -176,19 +177,19 @@ class Field[T]:
 
     def __init__(
         self,
-        default=None,
-        description="",
+        default: Any = None,
+        description: str | None = "",
         *,
         default_factory: Type[T] | Callable[[], T] | None = None,
-        unit=None,
-        ucd=None,
-        dtype=None,
-        type=None,
-        ndim=None,
+        unit: str | UnitBase | None = None,
+        ucd: str | None = None,
+        dtype: DTypeLike | None = None,
+        type: type | None = None,
+        ndim: int | None = None,
         allow_none: bool = True,
         max_length: int | None = None,
         time_resolution: None | TimeResolution = None,
-    ):
+    ) -> None:
         self.default = default
         self.default_factory = default_factory
         self.description = description
@@ -274,13 +275,13 @@ class Field[T]:
 
         return desc
 
-    def validate(self, value):
+    def validate(self, value: Any) -> None:
         """
         Check that a given value is appropriate for this Field
 
         Parameters
         ----------
-        value : Any
+        value
            the value to test
 
         Raises
@@ -353,19 +354,26 @@ class DeprecatedField(Field):
 
     Parameters
     ----------
-    default : object
+    default
         Default value assigned to the deprecated field.
-    description : str, optional
+    description
         Description of the field.
-    unit : str or astropy.units.UnitBase or None, optional
+    unit
         Unit used when writing the field.
-    ucd : str or None, optional
+    ucd
         Virtual Observatory unified content descriptor.
-    reason : str, optional
+    reason
         Explanation or replacement to include in the deprecation warning.
     """
 
-    def __init__(self, default, description="", unit=None, ucd=None, reason=""):
+    def __init__(
+        self,
+        default: object,
+        description: str = "",
+        unit: str | UnitBase | None = None,
+        ucd: str | None = None,
+        reason: str = "",
+    ) -> None:
         super().__init__(default=default, description=description, unit=unit, ucd=ucd)
         warnings.warn(f"Field {self} is deprecated. {reason}", DeprecationWarning)
         self.reason = reason
@@ -478,14 +486,14 @@ class Container(metaclass=ContainerMeta):
 
     Parameters
     ----------
-    prefix : str or None, optional
+    prefix
         Prefix for flattened field names. With None, use the container's default prefix.
     **fields
         Initial values keyed by field name. Omitted fields are initialized from their
         defaults.
     """
 
-    def __init__(self, prefix=None, **fields):
+    def __init__(self, prefix: str | None = None, **fields: Any) -> None:
         self.meta = {}
         # __slots__ cannot be provided with defaults
         # via class variables, so we use a `default_prefix` class variable
@@ -510,12 +518,12 @@ class Container(metaclass=ContainerMeta):
     def __setitem__(self, key, value):
         return setattr(self, key, value)
 
-    def items(self, add_prefix=False):
+    def items(self, add_prefix: bool = False) -> Iterator[tuple[str, Any]]:
         """Generator over (key, value) pairs for the items
 
         Parameters
         ----------
-        add_prefix : bool, optional
+        add_prefix
             Include the container's prefix in each emitted field name.
         """
         if not add_prefix or self.prefix == "":
@@ -523,28 +531,34 @@ class Container(metaclass=ContainerMeta):
 
         return ((self.prefix + "_" + k, getattr(self, k)) for k in self.fields.keys())
 
-    def keys(self):
+    def keys(self) -> KeysView[str]:
         """Get the keys of the container"""
         return self.fields.keys()
 
-    def values(self):
+    def values(self) -> Iterator[Any]:
         """Get the values of the container"""
         return (getattr(self, k) for k in self.fields.keys())
 
-    def as_dict(self, recursive=False, flatten=False, add_prefix=False, add_key=False):
+    def as_dict(
+        self,
+        recursive: bool = False,
+        flatten: bool = False,
+        add_prefix: bool = False,
+        add_key: bool = False,
+    ) -> dict[str, Any]:
         """
         Convert the `Container` into a dictionary
 
         Parameters
         ----------
-        recursive : bool
+        recursive
             sub-Containers should also be converted to dicts
-        flatten : type
+        flatten
             return a flat dictionary, with any sub-field keys generated
             by appending the sub-Container name.
-        add_prefix : bool
+        add_prefix
             include the container's prefix in the name of each item
-        add_key : bool
+        add_key
             include map key
         """
         if not recursive:
@@ -568,7 +582,7 @@ class Container(metaclass=ContainerMeta):
                 d[key] = val
         return d
 
-    def reset(self):
+    def reset(self) -> None:
         """
         Reset all fields to their defaults, creating fresh values from factories.
         """
@@ -578,7 +592,7 @@ class Container(metaclass=ContainerMeta):
             else:
                 setattr(self, name, field.default)
 
-    def update(self, **values):
+    def update(self, **values: Any) -> None:
         """
         Update several container fields at once.
 
@@ -609,7 +623,7 @@ class Container(metaclass=ContainerMeta):
             text.extend(lines)
         return "\n".join(text)
 
-    def validate(self):
+    def validate(self) -> None:
         """
         Validate the container fields against their metadata.
 
@@ -637,20 +651,26 @@ class Map[K, V](defaultdict[K, V]):
     algorithm name.
     """
 
-    def as_dict(self, recursive=False, flatten=False, add_prefix=False, add_key=False):
+    def as_dict(
+        self,
+        recursive: bool = False,
+        flatten: bool = False,
+        add_prefix: bool = False,
+        add_key: bool = False,
+    ) -> dict[Any, Any]:
         """
         Convert the map and optionally its nested values to a dict.
 
         Parameters
         ----------
-        recursive : bool, optional
+        recursive
             Convert nested containers and maps to dictionaries.
-        flatten : bool, optional
+        flatten
             With recursive conversion, merge the entries from nested values into
             the output dictionary. Later entries overwrite duplicate keys.
-        add_prefix : bool, optional
+        add_prefix
             Include container prefixes when converting nested containers.
-        add_key : bool, optional
+        add_key
             When flattening, prefix each promoted key with its outer map key.
 
         Returns
@@ -681,12 +701,12 @@ class Map[K, V](defaultdict[K, V]):
                 d[key] = val
             return d
 
-    def reset(self, recursive=True):
+    def reset(self, recursive: bool = True) -> None:
         """Forward a reset request to each container value.
 
         Parameters
         ----------
-        recursive : bool, optional
+        recursive
             Value forwarded as ``recursive`` to each contained container's reset method.
 
         Raises

@@ -34,13 +34,13 @@ def mean_squared_error(
 
     Parameters
     ----------
-    pixel_fov_lon : Quantity
+    pixel_fov_lon
         Longitudes (x-coordinates) of the camera pixels in the TelescopeFrame.
-    pixel_fov_lat : Quantity
+    pixel_fov_lat
         Latitudes (y-coordinates) of the camera pixels in the TelescopeFrame.
-    weights : Quantity | np.ndarray | Sequence[float]
+    weights
         Weights for the camera pixels, usually the photoelectron charges.
-    ring : MuonRingContainer
+    ring
         Container with the fitted ring parameters, including center coordinates and radius.
 
     Returns
@@ -76,15 +76,15 @@ def intensity_ratio_inside_ring(
 
     Parameters
     ----------
-    pixel_fov_lon : Quantity
+    pixel_fov_lon
         Longitudes (x-coordinates) of the camera pixels in the TelescopeFrame.
-    pixel_fov_lat : Quantity
+    pixel_fov_lat
         Latitudes (y-coordinates) of the camera pixels in the TelescopeFrame.
-    weights : Quantity | np.ndarray | Sequence[float]
+    weights
         Weights for the camera pixels, usually the photoelectron charges.
-    ring : MuonRingContainer
+    ring
         Container with the fitted ring parameters, including center coordinates and radius.
-    width : Quantity
+    width
         Width of the ring.
 
     Returns
@@ -127,17 +127,17 @@ def ring_completeness(
 
     Parameters
     ----------
-    pixel_fov_lon : Quantity
+    pixel_fov_lon
         Longitudes (x-coordinates) of the camera pixels in the TelescopeFrame.
-    pixel_fov_lat : Quantity
+    pixel_fov_lat
         Latitudes (y-coordinates) of the camera pixels in the TelescopeFrame.
-    weights : array-like
+    weights
         Weights for the camera pixels, usually the photoelectron charges.
-    ring : MuonRingContainer
+    ring
         Container with the fitted ring parameters, including center coordinates and radius.
-    threshold : float, optional
+    threshold
         Number of photoelectrons a bin must contain to be counted. Default is 30.
-    bins : int, optional
+    bins
         Number of bins to use for the histogram. Default is 30.
 
     Returns
@@ -181,9 +181,9 @@ def ring_containment(ring: MuonRingContainer, camera_radius: Quantity) -> float:
 
     Parameters
     ----------
-    ring : MuonRingContainer
+    ring
         Container with the fitted ring parameters, including center coordinates and radius.
-    camera_radius : `astropy.units.Quantity`
+    camera_radius
         Radius of the camera's field of view (in degrees).
 
     Returns

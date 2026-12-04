@@ -49,7 +49,7 @@ def spectrum_from_name(name: str | Spectra) -> Callable:
 
     Parameters
     ----------
-    name : str or Spectra
+    name
         Name of a supported reference spectrum or its enum member.
     """
     spectrum_value = Spectra(name)
@@ -72,13 +72,13 @@ def spectrum_from_simulation_config(
 
     Parameters
     ----------
-    simulation_configuration_table : Table
+    simulation_configuration_table
         table as read by TableLoader.read_simulation_configuration()
-    shower_distribution_table : Table
+    shower_distribution_table
         table of simulated shower distribution as read from TableLoader.read_shower_distribution()
-    obs_time : u.Quantity['s']
+    obs_time
         Observation time in a unit convertible to seconds.
-    method : str
+    method
         "powerlaw" (for assuming powerlaw distributions), or "histogram" to return an
         interpolation function from the underlying distribution histogram.
 

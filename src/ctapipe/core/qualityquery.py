@@ -4,12 +4,20 @@ Data Quality selection
 
 __all__ = ["QualityQuery", "QualityCriteriaError"]
 
+from typing import TYPE_CHECKING, Any
+
 import numpy as np  # for use in selection functions
+from astropy.table import Table
+from numpy.typing import NDArray
+from traitlets.config import Config
 
 from .component import Component
 from .expression_engine import ExpressionEngine
 from .feature_generator import shallow_copy_table
 from .traits import List, Tuple, Unicode
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 
 class QualityCriteriaError(TypeError):
@@ -26,9 +34,9 @@ class QualityQuery(Component):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -54,7 +62,12 @@ class QualityQuery(Component):
         ),
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
 
         # add a selection to count all entries and make it the first one
@@ -76,7 +89,7 @@ class QualityQuery(Component):
         self._counts = np.zeros(n, dtype=np.int64)
         self._cumulative_counts = np.zeros(n, dtype=np.int64)
 
-    def to_table(self, functions=False):
+    def to_table(self, functions: bool = False) -> Table:
         """
         Return a tabular view of the latest quality summary
 
@@ -87,7 +100,7 @@ class QualityQuery(Component):
 
         Parameters
         ----------
-        functions : bool:
+        functions
             include the function string as a column
 
         Returns
@@ -109,7 +122,7 @@ class QualityQuery(Component):
         """Print a formatted string representation of the entire table."""
         return str(self.to_table())
 
-    def __call__(self, **kwargs) -> np.ndarray:
+    def __call__(self, **kwargs: Any) -> np.ndarray:
         """
         Test that value passes all cuts
 
@@ -133,13 +146,13 @@ class QualityQuery(Component):
         self._cumulative_counts += result.cumprod()
         return result[1:]  # strip off TOTAL criterion, since redundant
 
-    def get_table_mask(self, table):
+    def get_table_mask(self, table: Table) -> NDArray[np.bool_]:
         """
         Get a boolean mask for the entries that pass the quality checks.
 
         Parameters
         ----------
-        table : `~astropy.table.Table`
+        table
             Table with columns matching the expressions used in the
             `QualityQuery.quality_criteria`.
 
@@ -158,7 +171,7 @@ class QualityQuery(Component):
         self._cumulative_counts += np.count_nonzero(np.cumprod(result, axis=0), axis=1)
         return np.all(result, axis=0)
 
-    def add_table_mask_columns(self, table):
+    def add_table_mask_columns(self, table: Table) -> Table:
         """
         Return a shallow copy of the table with boolean columns for each criterion.
 
@@ -168,7 +181,7 @@ class QualityQuery(Component):
 
         Parameters
         ----------
-        table : `~astropy.table.Table`
+        table
             Table with columns matching the expressions used in the
             `QualityQuery.quality_criteria`.
 

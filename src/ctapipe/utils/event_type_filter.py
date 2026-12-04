@@ -4,6 +4,10 @@ Configure the allowed types using `EventTypeFilter`. Applying the selection
 requires DL0 trigger information when an allowlist is configured.
 """
 
+from typing import Any
+
+from ctapipe.containers import SubarrayEventContainer
+
 from ..containers import EventType
 from ..core import Component
 from ..core.traits import Set, UseEnum
@@ -37,15 +41,15 @@ class EventTypeFilter(Component):
         ),
     ).tag(config=True)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
 
-    def __call__(self, event):
+    def __call__(self, event: SubarrayEventContainer) -> bool:
         """Returns True if the event should be kept
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             Event whose DL0 trigger carries the event type. When ``allowed_types`` is
             None, all events pass.
         """

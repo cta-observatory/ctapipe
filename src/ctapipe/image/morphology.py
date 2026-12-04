@@ -6,6 +6,9 @@ select the largest or brightest island for further analysis.
 
 import numpy as np
 from numba import njit
+from numpy.typing import NDArray
+
+from ctapipe.instrument.camera.geometry import CameraGeometry
 
 from ..containers import MorphologyContainer
 from ..core.env import CTAPIPE_DISABLE_NUMBA_CACHE
@@ -56,7 +59,7 @@ def _n_islands_sparse_indices(indices, indptr, mask):
     return current_island, labels
 
 
-def number_of_islands(geom, mask):
+def number_of_islands(geom: CameraGeometry, mask: np.ndarray) -> tuple[int, np.ndarray]:
     """
     Search a given pixel mask for connected clusters.
 
@@ -64,10 +67,10 @@ def number_of_islands(geom, mask):
 
     Parameters
     ----------
-    geom : `~ctapipe.instrument.CameraGeometry`
+    geom
         Camera geometry information, needs to be the full camrea geometry,
         not already masked with ``mask``
-    mask : ndarray
+    mask
         input mask (array of booleans) of pixels surviving the cleaning
 
     Returns
@@ -91,13 +94,13 @@ def number_of_islands(geom, mask):
     return n_islands, island_labels
 
 
-def number_of_island_sizes(island_labels):
+def number_of_island_sizes(island_labels: NDArray[np.integer]) -> tuple[int, int, int]:
     """
     Return number of small, medium and large islands
 
     Parameters
     ----------
-    island_labels : array[int]
+    island_labels
         Array with island labels, (second return value of ``number_of_islands``)
 
     Returns
@@ -123,7 +126,7 @@ def number_of_island_sizes(island_labels):
     return np.count_nonzero(small), n_medium, np.count_nonzero(large)
 
 
-def largest_island(island_labels):
+def largest_island(island_labels: np.ndarray) -> np.ndarray:
     """Find the biggest island and filter it from the image.
 
     This function takes a list of islands in an image and isolates the largest one
@@ -131,7 +134,7 @@ def largest_island(island_labels):
 
     Parameters
     ----------
-    island_labels : array
+    island_labels
         Flattened array containing a list of labelled islands from a cleaned image.
         Second value returned by the function 'number_of_islands'.
 
@@ -147,7 +150,9 @@ def largest_island(island_labels):
     return island_labels == np.argmax(np.bincount(island_labels[island_labels > 0]))
 
 
-def brightest_island(n_islands, island_labels, image):
+def brightest_island(
+    n_islands: int, island_labels: np.ndarray, image: np.ndarray
+) -> np.ndarray:
     """Find the brightest island and filter it from the image.
 
     This function takes a list of islands in an image and the image itself
@@ -155,13 +160,13 @@ def brightest_island(n_islands, island_labels, image):
 
     Parameters
     ----------
-    n_islands : int
+    n_islands
         Total number of islands, first return value of `number_of_islands`
-    island_labels : array
+    island_labels
         Flattened array containing a list of labelled islands from a cleaned image.
         Second value returned by the function 'number_of_islands'.
 
-    image : array
+    image
         The image array
 
     Returns
@@ -186,15 +191,17 @@ def brightest_island(n_islands, island_labels, image):
     return island_labels == brightest
 
 
-def morphology_parameters(geom, image_mask) -> MorphologyContainer:
+def morphology_parameters(
+    geom: CameraGeometry, image_mask: NDArray[np.bool_]
+) -> MorphologyContainer:
     """
     Compute image morphology parameters
 
     Parameters
     ----------
-    geom : ctapipe.instrument.camera.CameraGeometry
+    geom
         camera description
-    image_mask : np.ndarray(bool)
+    image_mask
        image of pixels surviving cleaning (True=survives)
 
     Returns

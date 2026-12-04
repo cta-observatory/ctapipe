@@ -7,6 +7,7 @@ from typing import Any
 
 import astropy.table
 import astropy.time
+from astropy.table import Table
 
 from ..containers import SubarrayEventContainer
 from ..core import TelescopeComponent
@@ -74,17 +75,17 @@ class MonitoringSource(TelescopeComponent):
         tel_id: int,
         monitoring_type: TelescopeMonitoringType,
         subtype: str | None = None,
-    ):
+    ) -> Table:
         """
         Get the monitoring table for a telescope.
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope ID.
-        monitoring_type : TelescopeMonitoringType
+        monitoring_type
             Type of telescope monitoring data to retrieve.
-        subtype : str | None
+        subtype
             Optional subtype, e.g. for PIXEL_STATISTICS type
 
         Returns
@@ -111,9 +112,9 @@ class MonitoringSource(TelescopeComponent):
 
         Parameters
         ----------
-        monitoring_type : MonitoringType
+        monitoring_type
             The type of monitoring data to retrieve.
-        subtype : str | None
+        subtype
             Optional subtype
 
         Returns
@@ -141,11 +142,11 @@ class MonitoringSource(TelescopeComponent):
 
         Parameters
         ----------
-        time : astropy.time.Time
+        time
             Target timestamp(s). Can be scalar or array.
-        monitoring_type : MonitoringType
+        monitoring_type
             The type of monitoring data to retrieve.
-        subtype : str | None
+        subtype
             Optional subtype
 
         Returns
@@ -176,13 +177,13 @@ class MonitoringSource(TelescopeComponent):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope ID.
-        time : astropy.time.Time
+        time
             Target timestamp(s). Can be scalar or array.
-        monitoring_type : TelescopeMonitoringType
+        monitoring_type
             Type of telescope monitoring data to retrieve.
-        subtype : str | None
+        subtype
             Optional subtype
 
         Returns
@@ -199,7 +200,7 @@ class MonitoringSource(TelescopeComponent):
         """
 
     @abstractmethod
-    def fill_monitoring_container(self, event: SubarrayEventContainer):
+    def fill_monitoring_container(self, event: SubarrayEventContainer) -> None:
         """
         Fill the monitoring container for a given event.
 
@@ -213,7 +214,7 @@ class MonitoringSource(TelescopeComponent):
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             The event to fill. Uses event.tel[tel_id].dl0.trigger.time for
             telescope-level data selection.
         """
@@ -224,7 +225,7 @@ class MonitoringSource(TelescopeComponent):
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
-    def close(self):
+    def close(self) -> None:
         """Close this event source.
 
         No-op by default. Should be overridden by sources needing a cleanup-step

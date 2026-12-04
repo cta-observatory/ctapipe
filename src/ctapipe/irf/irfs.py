@@ -1,7 +1,7 @@
 """Components to generate IRFs"""
 
 from abc import abstractmethod
-from typing import override
+from typing import TYPE_CHECKING, Any, override
 
 import astropy.units as u
 import numpy as np
@@ -21,9 +21,15 @@ from pyirf.irf import (
     psf_table,
 )
 from pyirf.simulations import SimulatedEventsInfo
+from traitlets.config import Config
+
+from ctapipe.core.component import Component
 
 from ..core.traits import AstroQuantity, CaselessStrEnum, Float, Int
 from .binning import DefaultFoVOffsetBins, DefaultRecoEnergyBins, DefaultTrueEnergyBins
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = [
     "BackgroundRateMakerBase",
@@ -42,9 +48,9 @@ class PSFMakerBase(DefaultTrueEnergyBins):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -52,7 +58,12 @@ class PSFMakerBase(DefaultTrueEnergyBins):
         bounds and the number of bins per decade.
     """
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
 
     @abstractmethod
@@ -62,9 +73,9 @@ class PSFMakerBase(DefaultTrueEnergyBins):
 
         Parameters
         ----------
-        events : astropy.table.QTable
+        events
             Reconstructed events to be used.
-        extname : str
+        extname
             Name for the BinTableHDU.
 
         Returns
@@ -78,9 +89,9 @@ class BackgroundRateMakerBase(DefaultRecoEnergyBins):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -88,7 +99,12 @@ class BackgroundRateMakerBase(DefaultRecoEnergyBins):
         reconstructed-energy bounds and the number of bins per decade.
     """
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
 
     @abstractmethod
@@ -100,12 +116,12 @@ class BackgroundRateMakerBase(DefaultRecoEnergyBins):
 
         Parameters
         ----------
-        events : astropy.table.QTable
+        events
             Reconstructed events to be used.
-        obs_time : astropy.units.Quantity[time]
+        obs_time
             Observation time. This must match with how the individual event
             weights are calculated.
-        extname : str
+        extname
             Name for the BinTableHDU.
 
         Returns
@@ -119,9 +135,9 @@ class EnergyDispersionMakerBase(DefaultTrueEnergyBins):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -154,7 +170,12 @@ class EnergyDispersionMakerBase(DefaultTrueEnergyBins):
         default_value="logarithmic",
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
         bin_func = np.geomspace
         if self.energy_migration_binning == "linear":
@@ -177,11 +198,11 @@ class EnergyDispersionMakerBase(DefaultTrueEnergyBins):
 
         Parameters
         ----------
-        events : astropy.table.QTable
+        events
             Reconstructed events to be used.
-        spatial_selection_applied : bool
+        spatial_selection_applied
             If a direction cut was applied on ``events``, pass ``True``, else ``False``.
-        extname : str
+        extname
             Name for the BinTableHDU.
 
         Returns
@@ -195,9 +216,9 @@ class EffectiveAreaMakerBase(DefaultTrueEnergyBins):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -205,7 +226,12 @@ class EffectiveAreaMakerBase(DefaultTrueEnergyBins):
         bounds and the number of bins per decade.
     """
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
 
     @abstractmethod
@@ -222,16 +248,16 @@ class EffectiveAreaMakerBase(DefaultTrueEnergyBins):
 
         Parameters
         ----------
-        events : astropy.table.QTable
+        events
             Reconstructed events to be used.
-        spatial_selection_applied : bool
+        spatial_selection_applied
             If a direction cut was applied on ``events``, pass ``True``, else ``False``.
-        signal_is_point_like : bool
+        signal_is_point_like
             If ``events`` were simulated only at a single point in the field of view,
             pass ``True``, else ``False``.
-        sim_info : pyirf.simulations.SimulatedEventsInfoa
+        sim_info
             The overall statistics of the simulated events.
-        extname : str
+        extname
             Name of the BinTableHDU.
 
         Returns
@@ -249,9 +275,9 @@ class EffectiveArea2dMaker(EffectiveAreaMakerBase, DefaultFoVOffsetBins):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -259,7 +285,12 @@ class EffectiveArea2dMaker(EffectiveAreaMakerBase, DefaultFoVOffsetBins):
         and field-of-view offset bins.
     """
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
 
     @override
@@ -307,9 +338,9 @@ class EnergyDispersion2dMaker(EnergyDispersionMakerBase, DefaultFoVOffsetBins):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -317,7 +348,12 @@ class EnergyDispersion2dMaker(EnergyDispersionMakerBase, DefaultFoVOffsetBins):
         energy migration, and field-of-view offset bins.
     """
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
 
     @override
@@ -352,9 +388,9 @@ class BackgroundRate2dMaker(BackgroundRateMakerBase, DefaultFoVOffsetBins):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -362,7 +398,12 @@ class BackgroundRate2dMaker(BackgroundRateMakerBase, DefaultFoVOffsetBins):
         reconstructed-energy and field-of-view offset bins.
     """
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
 
     @override
@@ -392,9 +433,9 @@ class PSF3DMaker(PSFMakerBase, DefaultFoVOffsetBins):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -420,7 +461,12 @@ class PSF3DMaker(PSFMakerBase, DefaultFoVOffsetBins):
         default_value=100,
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
         self.source_offset_bins = u.Quantity(
             np.linspace(

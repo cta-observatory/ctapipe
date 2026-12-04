@@ -20,10 +20,13 @@ Examples
 """
 
 from abc import ABCMeta, abstractmethod
+from typing import Self
 
 import astropy.units as u
 import numpy as np
+from astropy.coordinates import Angle
 from numpy.random import default_rng
+from numpy.typing import ArrayLike
 from scipy.integrate import quad
 from scipy.ndimage import convolve1d
 from scipy.special import ellipe
@@ -31,6 +34,8 @@ from scipy.stats import multivariate_normal, norm, skewnorm
 
 from ctapipe.calib.camera.gainselection import GainChannel
 from ctapipe.image.hillas import camera_to_shower_coordinates
+from ctapipe.instrument.camera.geometry import CameraGeometry
+from ctapipe.instrument.camera.readout import CameraReadout
 from ctapipe.utils import linalg
 
 __all__ = [
@@ -46,7 +51,15 @@ TOYMODEL_RNG = default_rng(0)
 VALID_GAIN_CHANNEL = {"HIGH", "LOW", "ALL"}
 
 
-def obtain_time_image(x, y, centroid_x, centroid_y, psi, time_gradient, time_intercept):
+def obtain_time_image(
+    x: u.Quantity,
+    y: u.Quantity,
+    centroid_x: u.Quantity,
+    centroid_y: u.Quantity,
+    psi: Angle | u.Quantity | str | ArrayLike,
+    time_gradient: u.Quantity,
+    time_intercept: u.Quantity,
+) -> float | np.ndarray:
     """Generate a pulse time image for a simulated shower.
 
     Assumes the time development occurs only along the longitudinal (major) axis of the
@@ -55,21 +68,26 @@ def obtain_time_image(x, y, centroid_x, centroid_y, psi, time_gradient, time_int
 
     Parameters
     ----------
-    x : u.Quantity[length]
+    x
         X camera coordinate to evaluate the time at.
         Usually the array of pixel X positions
-    y : u.Quantity[length]
+        Use units of length.
+    y
         Y camera coordinate to evaluate the time at.
         Usually the array of pixel Y positions
-    centroid_x : u.Quantity[length]
+        Use units of length.
+    centroid_x
         X camera coordinate for the centroid of the shower
-    centroid_y : u.Quantity[length]
+        Use units of length.
+    centroid_y
         Y camera coordinate for the centroid of the shower
-    psi : convertible to `astropy.coordinates.Angle`
+        Use units of length.
+    psi
         rotation angle about the centroid (0=x-axis)
-    time_gradient : u.Quantity[time/angle]
+    time_gradient
         Rate at which the time changes with distance along the shower axis
-    time_intercept : u.Quantity[time]
+        Use units of time per angle.
+    time_intercept
         Pulse time at the shower centroid
 
     Returns
@@ -102,16 +120,21 @@ class WaveformModel:
 
     Parameters
     ----------
-    reference_pulse : ndarray
+    reference_pulse
         Reference pulse samples with shape (n_channels, n_samples).
-    reference_pulse_sample_width : astropy.units.Quantity
+    reference_pulse_sample_width
         Duration of one reference pulse sample.
-    sample_width : astropy.units.Quantity
+    sample_width
         Duration of one sample in the generated waveform.
     """
 
     @u.quantity_input(reference_pulse_sample_width=u.ns, sample_width=u.ns)
-    def __init__(self, reference_pulse, reference_pulse_sample_width, sample_width):
+    def __init__(
+        self,
+        reference_pulse: np.ndarray,
+        reference_pulse_sample_width: u.Quantity,
+        sample_width: u.Quantity,
+    ) -> None:
         self.n_channels = reference_pulse.shape[-2]
         self.upsampling = 10
         reference_pulse_sample_width = reference_pulse_sample_width.to_value(u.ns)
@@ -130,18 +153,20 @@ class WaveformModel:
         ).T
         self.origin = self.ref_interp_y.argmax(-1) - self.ref_interp_y[0].size // 2
 
-    def get_waveform(self, charge, time, n_samples):
+    def get_waveform(
+        self, charge: np.ndarray, time: np.ndarray, n_samples: int
+    ) -> np.ndarray:
         """Obtain the waveform toy model.
 
         Parameters
         ----------
-        charge : ndarray
+        charge
             Amount of charge in each pixel
             Shape: (n_pixels)
-        time : ndarray
+        time
             The signal time in the waveform in nanoseconds
             Shape: (n_pixels)
-        n_samples : int
+        n_samples
             Number of samples in the waveform
 
         Returns
@@ -182,15 +207,17 @@ class WaveformModel:
         return sampled
 
     @classmethod
-    def from_camera_readout(cls, readout, gain_channel="ALL"):
+    def from_camera_readout(
+        cls, readout: CameraReadout, gain_channel: str = "ALL"
+    ) -> Self:
         """Create class from a `ctapipe.instrument.CameraReadout`.
 
         Parameters
         ----------
-        readout : `ctapipe.instrument.CameraReadout`
+        readout
             Camera readout supplying the reference pulse shapes, reference pulse
             sample width, and waveform sampling rate.
-        gain_channel : str
+        gain_channel
             The reference pulse gain channel to use.
             Choose between 'HIGH', 'LOW' and 'ALL'.
 
@@ -222,19 +249,25 @@ class ImageModel(metaclass=ABCMeta):
     """
 
     @abstractmethod
-    def pdf(self, x, y):
+    def pdf(self, x: u.Quantity, y: u.Quantity) -> u.Quantity:
         """Probability density function.
 
         Parameters
         ----------
-        x : astropy.units.Quantity
+        x
             Camera-plane x coordinates of the evaluation points.
-        y : astropy.units.Quantity
+        y
             Camera-plane y coordinates of the corresponding points, with units
             compatible with x.
         """
 
-    def generate_image(self, camera, intensity=50, nsb_level_pe=20, rng=None):
+    def generate_image(
+        self,
+        camera: CameraGeometry,
+        intensity: float = 50,
+        nsb_level_pe: float = 20,
+        rng: np.random.Generator | None = None,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Generate a randomized DL1 shower image.
 
         For the signal, poisson random numbers are drawn from
@@ -244,13 +277,13 @@ class ImageModel(metaclass=ABCMeta):
 
         Parameters
         ----------
-        camera : `ctapipe.instrument.CameraGeometry`
+        camera
             camera geometry object
-        intensity : float
+        intensity
             Total expected signal in photoelectrons before sampling.
-        nsb_level_pe : float
+        nsb_level_pe
             Mean night-sky background in photoelectrons per pixel.
-        rng : numpy.random.Generator or None, optional
+        rng
             Generator for the Poisson draws of signal and background. With None,
             use the module's default generator.
 
@@ -272,14 +305,14 @@ class ImageModel(metaclass=ABCMeta):
 
         return image, signal, noise
 
-    def expected_signal(self, camera, intensity):
+    def expected_signal(self, camera: CameraGeometry, intensity: float) -> np.ndarray:
         """Expected signal in each pixel for the given camera and total intensity.
 
         Parameters
         ----------
-        camera : `ctapipe.instrument.CameraGeometry`
+        camera
             camera geometry object
-        intensity : int
+        intensity
             Total number of expected photo electrons
 
         Returns
@@ -299,19 +332,26 @@ class Gaussian(ImageModel):
 
     Parameters
     ----------
-    x : astropy.units.Quantity
+    x
         First coordinate of the centroid in the camera or telescope frame.
-    y : astropy.units.Quantity
+    y
         Second coordinate of the centroid, in units compatible with ``x``.
-    length : astropy.units.Quantity
+    length
         Standard deviation along the major axis, in units compatible with ``x``.
-    width : astropy.units.Quantity
+    width
         Standard deviation along the minor axis, in units compatible with ``x``.
-    psi : astropy.units.Quantity or str
+    psi
         Orientation of the major axis. Zero aligns it with the x axis.
     """
 
-    def __init__(self, x, y, length, width, psi):
+    def __init__(
+        self,
+        x: u.Quantity,
+        y: u.Quantity,
+        length: u.Quantity,
+        width: u.Quantity,
+        psi: u.Quantity | str,
+    ) -> None:
         self.unit = x.unit
         self.x = x
         self.y = y
@@ -333,14 +373,14 @@ class Gaussian(ImageModel):
             cov=rotated_covariance,
         )
 
-    def pdf(self, x, y):
+    def pdf(self, x: u.Quantity, y: u.Quantity) -> u.Quantity:
         """2d probability for photon electrons in the camera plane
 
         Parameters
         ----------
-        x : astropy.units.Quantity
+        x
             Camera-plane x coordinates of the evaluation points.
-        y : astropy.units.Quantity
+        y
             Camera-plane y coordinates of the corresponding points, with units
             compatible with x.
         """
@@ -357,21 +397,29 @@ class SkewedGaussian(ImageModel):
 
     Parameters
     ----------
-    x : astropy.units.Quantity
+    x
         Image centroid x coordinate in the camera plane.
-    y : astropy.units.Quantity
+    y
         Image centroid y coordinate in the camera plane, with units compatible with x.
-    length : astropy.units.Quantity
+    length
         Standard deviation along the major axis.
-    width : astropy.units.Quantity
+    width
         Standard deviation along the minor axis.
-    psi : astropy.units.Quantity
+    psi
         Angle of the major axis measured from the x-axis.
-    skewness : float
+    skewness
         Dimensionless skewness along the major axis. Zero gives a symmetric image.
     """
 
-    def __init__(self, x, y, length, width, psi, skewness):
+    def __init__(
+        self,
+        x: u.Quantity,
+        y: u.Quantity,
+        length: u.Quantity,
+        width: u.Quantity,
+        psi: u.Quantity,
+        skewness: float,
+    ) -> None:
         """Create 2D skewed Gaussian model for a shower image in a camera.
 
         Skewness is only applied along the main shower axis.
@@ -381,17 +429,17 @@ class SkewedGaussian(ImageModel):
 
         Parameters
         ----------
-        x : astropy.units.Quantity
+        x
             Centroid x coordinate in the camera plane.
-        y : astropy.units.Quantity
+        y
             Centroid y coordinate in the camera plane, in units compatible with x.
-        length : astropy.units.Quantity
+        length
             Standard deviation along the shower's major axis.
-        width : astropy.units.Quantity
+        width
             Standard deviation along the shower's minor axis.
-        psi : astropy.units.Quantity
+        psi
             Orientation of the major axis about the centroid, measured from the x-axis.
-        skewness : float
+        skewness
             Dimensionless skewness along the major axis. Zero gives a symmetric profile.
 
         """
@@ -421,14 +469,14 @@ class SkewedGaussian(ImageModel):
         loc = -scale * delta * np.sqrt(2 / np.pi)
         return a, loc, scale
 
-    def pdf(self, x, y):
+    def pdf(self, x: u.Quantity, y: u.Quantity) -> u.Quantity:
         """2d probability for photon electrons in the camera plane.
 
         Parameters
         ----------
-        x : astropy.units.Quantity
+        x
             Camera-plane x coordinates of the evaluation points.
-        y : astropy.units.Quantity
+        y
             Camera-plane y coordinates of the corresponding points, with units
             compatible with x.
         """

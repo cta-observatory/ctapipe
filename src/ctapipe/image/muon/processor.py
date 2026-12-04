@@ -2,6 +2,8 @@
 High level muon analysis  (MuonProcessor Component)
 """
 
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
 from ctapipe.containers import (
@@ -23,6 +25,9 @@ from .features import (
 )
 from .intensity_fitter import MuonIntensityFitter
 from .ring_fitter import MuonRingFitter
+
+if TYPE_CHECKING:
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 INVALID = MuonContainer()
 INVALID_PARAMETERS = MuonParametersContainer()
@@ -87,7 +92,7 @@ class MuonProcessor(TelescopeComponent):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray supplying the camera geometries and field-of-view radii used for muon
         ring selection and fitting.
     **kwargs
@@ -125,7 +130,7 @@ class MuonProcessor(TelescopeComponent):
         ),
     ).tag(config=True)
 
-    def __init__(self, subarray, **kwargs):
+    def __init__(self, subarray: "SubarrayDescription", **kwargs: Any) -> None:
         super().__init__(subarray, **kwargs)
         self.dl1_query = ImageParameterQuery(parent=self)
         self.ring_query = RingQuery(parent=self)
@@ -143,13 +148,13 @@ class MuonProcessor(TelescopeComponent):
 
         self.intensity_fitter = MuonIntensityFitter(subarray=subarray, parent=self)
 
-    def __call__(self, event: SubarrayEventContainer):
+    def __call__(self, event: SubarrayEventContainer) -> None:
         """
         Process all telescope events of the given subarray event.
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             Event with cleaned DL1 images and image parameters. The processor writes the
             muon results into the telescope events.
         """

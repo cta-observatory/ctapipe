@@ -4,6 +4,8 @@ The ground-based Cartesian and planar transformations used in reconstruction are
 implemented with `astropy.coordinates`.
 """
 
+from typing import Self
+
 import astropy.units as u
 import numpy as np
 from astropy.coordinates import (
@@ -13,9 +15,11 @@ from astropy.coordinates import (
     BaseCoordinateFrame,
     CartesianRepresentation,
     CoordinateAttribute,
+    EarthLocation,
     EarthLocationAttribute,
     FunctionTransform,
     RepresentationMapping,
+    SkyCoord,
     frame_transform_graph,
 )
 from astropy.units.quantity import Quantity
@@ -64,7 +68,7 @@ class GroundFrame(BaseCoordinateFrame):
     default_representation = CartesianRepresentation
     reference_location = EarthLocationAttribute()
 
-    def to_earth_location(self):
+    def to_earth_location(self) -> EarthLocation:
         """Convert this GroundFrame coordinate into an `astropy.coordinates.EarthLocation`
 
         This requires that the ``reference_location`` is set.
@@ -75,15 +79,17 @@ class GroundFrame(BaseCoordinateFrame):
         return _altaz_to_earthlocation(altaz)
 
     @classmethod
-    def from_earth_location(cls, location, reference_location):
+    def from_earth_location(
+        cls, location: EarthLocation, reference_location: EarthLocation
+    ) -> "GroundFrame":
         """
         Convert `~astropy.coordinates.EarthLocation` into Groundframe.
 
         Parameters
         ----------
-        location : astropy.coordinates.EarthLocation
+        location
             The location to convert
-        reference_location : astropy.coordinates.EarthLocation
+        reference_location
             Reference location for the GroundFrame
 
         Returns
@@ -97,7 +103,7 @@ class GroundFrame(BaseCoordinateFrame):
         return GroundFrame(x=x, y=-y, z=z, reference_location=reference_location)
 
     @property
-    def observation_level(self):
+    def observation_level(self) -> Quantity:
         """Height of the reference location"""
         return self.reference_location.height
 
@@ -123,7 +129,7 @@ class EastingNorthingFrame(BaseCoordinateFrame):
         ]
     }
 
-    def to_earth_location(self):
+    def to_earth_location(self) -> EarthLocation:
         """
         Convert local ground coordinates to an Earth location.
 
@@ -138,15 +144,17 @@ class EastingNorthingFrame(BaseCoordinateFrame):
         return _altaz_to_earthlocation(altaz)
 
     @classmethod
-    def from_earth_location(cls, location, reference_location):
+    def from_earth_location(
+        cls, location: EarthLocation, reference_location: EarthLocation
+    ) -> Self:
         """
         Express an Earth location in local ground coordinates.
 
         Parameters
         ----------
-        location : astropy.coordinates.EarthLocation
+        location
             Location to express in the local frame.
-        reference_location : astropy.coordinates.EarthLocation
+        reference_location
             Origin of the local frame.
 
         Returns
@@ -165,7 +173,7 @@ class EastingNorthingFrame(BaseCoordinateFrame):
         )
 
     @property
-    def observation_level(self):
+    def observation_level(self) -> Quantity:
         """Return the height of the frame's reference location as a quantity."""
         return self.reference_location.height
 
@@ -307,7 +315,7 @@ def tilted_to_ground(tilted_coord, ground_frame):
     return grd
 
 
-def project_to_ground(tilt_system):
+def project_to_ground(tilt_system: SkyCoord | TiltedGroundFrame) -> GroundFrame:
     """Project a position in the tilted frame onto the ground.
 
     Unlike a coordinate transformation alone, this projection sets the output height to
@@ -315,7 +323,7 @@ def project_to_ground(tilt_system):
 
     Parameters
     ----------
-    tilt_system : `astropy.coordinates.SkyCoord`
+    tilt_system
         coordinate in the the tilted ground system
 
     Returns

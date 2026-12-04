@@ -163,11 +163,11 @@ def get_star_catalog(
 
     Parameters
     ----------
-    catalog : str or ctapipe.utils.astro.StarCatalog
+    catalog
         Name of the catalog to be used. Usable names are found in the Enum StarCatalog. Default: Yale.
-    magnitude_cutoff : float, optional
+    magnitude_cutoff
         Maximum value for magnitude used in lookup. Default is 8.0.
-    row_limit : int, optional
+    row_limit
         Maximum number of rows for the star catalog lookup. Default is 1000000.
 
     Returns
@@ -261,17 +261,17 @@ def get_bright_stars(
 
     Parameters
     ----------
-    time : astropy.time.Time
+    time
         Time to which proper motion is applied.
-    catalog : str or ctapipe.utils.astro.StarCatalog, optional
+    catalog
         Name of the catalog to be used. Available catalogues are 'Yale' and 'Hipparcos'. Default is 'Yale'.
-    pointing : astropy.coordinates.SkyCoord, optional
+    pointing
         Pointing direction in the sky. If None is given, the full sky is returned.
-    radius : astropy.units.Quantity, optional
+    radius
         Radius of the sky region around the pointing position. Default is the full sky.
-    magnitude_cut : float, optional
+    magnitude_cut
         Return only stars above a given absolute magnitude. Default is None (all entries).
-    band : str, optional
+    band
         Wavelength band to use for the magnitude cut. Options are 'Vmag'
         or any other optical band column name, present in the catalog (e.g. Bmag or BTmag, etc.).
         Default is 'Vmag'.

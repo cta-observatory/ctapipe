@@ -28,13 +28,16 @@ __all__ = [
 from abc import ABCMeta, abstractmethod
 from collections import defaultdict
 from collections.abc import Generator
+from typing import TYPE_CHECKING, Any
 
 import astropy.units as u
 import numpy as np
 from astropy.stats import sigma_clip
 from astropy.table import Row, Table
+from hist import Hist
 from scipy.stats import norm
 from traitlets import TraitError, validate
+from traitlets.config import Config
 
 from ..containers import (
     ChunkHistogramContainer,
@@ -51,6 +54,9 @@ from ..core.traits import (
     List,
     Unicode,
 )
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 try:
     import hist
@@ -85,13 +91,13 @@ class BaseChunking(Component, metaclass=ABCMeta):
         ),
     ).tag(config=True)
 
-    def __call__(self, table) -> Generator[Table, None, None]:
+    def __call__(self, table: Table) -> Generator[Table, None, None]:
         """
         Generate chunks from the input table.
 
         Parameters
         ----------
-        table : astropy.table.Table
+        table
             Input table with 'time' column.
 
         Yields
@@ -307,9 +313,9 @@ class BaseAggregator(Component, metaclass=ABCMeta):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -323,7 +329,12 @@ class BaseAggregator(Component, metaclass=ABCMeta):
         help="The chunking strategy to use for dividing data into chunks.",
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Initialize the strategy for splitting events into aggregation chunks.
 
@@ -332,9 +343,9 @@ class BaseAggregator(Component, metaclass=ABCMeta):
 
         Parameters
         ----------
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration. Mutually exclusive with
             ``config``.
         **kwargs
@@ -347,22 +358,22 @@ class BaseAggregator(Component, metaclass=ABCMeta):
 
     def __call__(
         self,
-        table,
-        masked_elements_of_sample=None,
-        col_name="image",
+        table: Table,
+        masked_elements_of_sample: np.ndarray | None = None,
+        col_name: str = "image",
     ) -> Table:
         r"""
         Divide table into chunks and compute aggregated statistic values or histograms.
 
         Parameters
         ----------
-        table : astropy.table.Table
+        table
             table with event-wise data of shape (n_events, \*data_dimensions),
             event IDs and timestamps of shape (n_events, )
-        masked_elements_of_sample : ndarray, optional
+        masked_elements_of_sample
             boolean array of masked elements of shape (\*data_dimensions)
             that are not available for processing
-        col_name : string
+        col_name
             column name in the table containing the event-wise data to aggregate
 
         Returns
@@ -450,9 +461,9 @@ class HistogramAggregator(BaseAggregator):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -476,7 +487,12 @@ class HistogramAggregator(BaseAggregator):
         help="List of axis names for the histogram. E.g. ['channel', 'pixel']. If None, default names will be used.",
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Configure chunked histogram aggregation and build its histogram axis.
 
@@ -485,9 +501,9 @@ class HistogramAggregator(BaseAggregator):
 
         Parameters
         ----------
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration. Mutually exclusive with
             ``config``.
         **kwargs
@@ -615,7 +631,7 @@ class HistogramAggregator(BaseAggregator):
     @staticmethod
     def hist_from_tablerow(
         row: Row,
-    ):
+    ) -> Hist:
         """Rebuild a histogram from an aggregator table row.
 
         The input is an Astropy table row produced by `HistogramAggregator`. The result
@@ -640,7 +656,7 @@ class HistogramAggregator(BaseAggregator):
 
         Parameters
         ----------
-        row : astropy.table.Row
+        row
             Table row created by ``HistogramAggregator.__call__``. Expected to
             contain a ``histogram`` ndarray with shape ``(n_bins, *data_dims)``,
             number of valid events in ``n_events``, and  metadata in ``row.meta``
@@ -665,12 +681,12 @@ class HistogramAggregator(BaseAggregator):
     @staticmethod
     def hist_from_container(
         hist_container: ChunkHistogramContainer,
-    ):
+    ) -> Hist:
         """Construct a ``hist.Hist`` from a ``ChunkHistogramContainer``.
 
         Parameters
         ----------
-        hist_container : ChunkHistogramContainer
+        hist_container
             Stored histogram container.
         """
         if hist is None:

@@ -9,12 +9,15 @@ import logging
 import warnings
 from contextlib import ExitStack
 from pathlib import Path
-from typing import override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 import tables
 from astropy.table import QTable
 from astropy.utils.decorators import lazyproperty
+from traitlets.config import Config
+
+from ctapipe.core.component import Component
 
 from ..atmosphere import AtmosphereDensityProfile
 from ..containers import (
@@ -103,6 +106,9 @@ from .metadata import (
     read_ctao_metadata,
 )
 
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
+
 __all__ = ["HDF5EventSource"]
 
 
@@ -136,12 +142,12 @@ COMPATIBLE_DATA_MODEL_VERSIONS = [
 ]
 
 
-def get_hdf5_datalevels(h5file: tables.File | str | Path):
+def get_hdf5_datalevels(h5file: tables.File | str | Path) -> tuple[DataLevel, ...]:
     """Get the data levels present in the hdf5 file
 
     Parameters
     ----------
-    h5file : str or pathlib.Path or tables.File
+    h5file
         ctapipe HDF5 event file, as a path or open PyTables handle.
     """
     datalevels = []
@@ -209,11 +215,11 @@ class HDF5EventSource(EventSource):
 
     Parameters
     ----------
-    input_url : str or pathlib.Path or None, optional
+    input_url
         Path to the HDF5 event file. With None, use the configured input path.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -263,19 +269,25 @@ class HDF5EventSource(EventSource):
         ),
     ).tag(config=True)
 
-    def __init__(self, input_url=None, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        input_url: str | Path | None = None,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         EventSource for dl1 files in the standard DL1 data format
 
         Parameters
         ----------
-        input_url : str
+        input_url
             Path of the file to load
-        config : traitlets.loader.Config
+        config
             Configuration specified by config file or cmdline arguments.
             Used to set traitlet values.
             Set to None if no configuration to pass.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which the config is used. Mutually exclusive with config
         **kwargs
             Trait values that override the configuration.
@@ -355,19 +367,19 @@ class HDF5EventSource(EventSource):
 
     @property
     @override
-    def simulated_shower_distributions(self):
+    def simulated_shower_distributions(self) -> dict[int, SimulatedShowerDistribution]:
         return self._simulated_shower_distributions
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
     @override
-    def close(self):
+    def close(self) -> None:
         self.file_.close()
 
     @staticmethod
     @override
-    def is_compatible(file_path):
+    def is_compatible(file_path: str | Path) -> bool:
         path = Path(file_path).expanduser()
         if not path.is_file():
             return False
@@ -443,14 +455,14 @@ class HDF5EventSource(EventSource):
         return True
 
     @property
-    def is_simulation(self):
+    def is_simulation(self) -> bool:
         """
         True for files with a simulation group at the root of the file.
         """
         return SIMULATION_GROUP in self.file_.root
 
     @property
-    def has_simulated_dl1(self):
+    def has_simulated_dl1(self) -> bool:
         """
         True for files with telescope-wise event information in the simulation group
         """
@@ -460,7 +472,7 @@ class HDF5EventSource(EventSource):
         return False
 
     @lazyproperty
-    def has_muon_parameters(self):
+    def has_muon_parameters(self) -> bool:
         """
         True for files that contain muon parameters
         """
@@ -468,12 +480,12 @@ class HDF5EventSource(EventSource):
 
     @property
     @override
-    def subarray(self):
+    def subarray(self) -> SubarrayDescription:
         return self._subarray
 
     @lazyproperty
     @override
-    def datalevels(self):
+    def datalevels(self) -> tuple[DataLevel, ...]:
         return get_hdf5_datalevels(self.file_)
 
     @lazyproperty
@@ -483,7 +495,7 @@ class HDF5EventSource(EventSource):
 
     @property
     @override
-    def obs_ids(self):
+    def obs_ids(self) -> list[int]:
         return self._obs_ids
 
     @property

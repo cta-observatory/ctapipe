@@ -148,7 +148,7 @@ class QuickStartTool(Tool):
     }
 
     @override
-    def setup(self):
+    def setup(self) -> None:
         self.workdir.mkdir(parents=True, exist_ok=True)
 
         if self.contact_name == "":
@@ -171,7 +171,7 @@ class QuickStartTool(Tool):
         }
 
     @override
-    def start(self):
+    def start(self) -> None:
         for filename in CONFIGS_TO_WRITE:
             config = files("ctapipe").joinpath("resources", filename)
             destination = self.workdir / filename
@@ -195,7 +195,7 @@ class QuickStartTool(Tool):
             Provenance().add_output_file(readme, role="README", add_meta=False)
 
     @override
-    def finish(self):
+    def finish(self) -> None:
         print(f"Generated examples in {self.workdir}")
 
 

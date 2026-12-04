@@ -4,12 +4,17 @@ Generate Features.
 
 from collections import ChainMap
 from copy import deepcopy
+from typing import TYPE_CHECKING, Any
 
 from astropy.table import QTable, Table
+from traitlets.config import Config
 
 from .component import Component
 from .expression_engine import ExpressionEngine
 from .traits import List, Tuple, Unicode
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = [
     "FeatureGenerator",
@@ -57,9 +62,9 @@ class FeatureGenerator(Component):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -77,12 +82,17 @@ class FeatureGenerator(Component):
         ),
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
         self.engine = ExpressionEngine(expressions=self.features)
         self._feature_names = [name for name, _ in self.features]
 
-    def __call__(self, table: Table | QTable, **kwargs) -> Table:
+    def __call__(self, table: Table | QTable, **kwargs: Any) -> Table:
         """
         Apply feature generation to the input table.
 
@@ -92,7 +102,7 @@ class FeatureGenerator(Component):
 
         Parameters
         ----------
-        table : QTable | Table
+        table
             Input table. Internally a Table will be converted to a QTable so that
             unit propagation works, so expressions should only rely on properties of QTables.
         **kwargs

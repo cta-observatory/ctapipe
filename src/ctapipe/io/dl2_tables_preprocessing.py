@@ -21,8 +21,11 @@ try:
 except ModuleNotFoundError:
     has_pyirf = False
 
+from typing import TYPE_CHECKING, Any
+
 from tables import NoSuchNodeError
 from traitlets import default
+from traitlets.config import Config
 
 from ..compat import COPY_IF_NEEDED
 from ..containers import CoordinateFrameType
@@ -30,6 +33,9 @@ from ..coordinates import NominalFrame
 from ..core import Component, QualityQuery
 from ..core.traits import Bool, Dict, List, Tuple, Unicode
 from .tableloader import TableLoader
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = ["DL2EventLoader", "DL2EventPreprocessor", "DL2EventQualityQuery"]
 
@@ -55,9 +61,9 @@ class DL2EventPreprocessor(Component):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -128,7 +134,12 @@ class DL2EventPreprocessor(Component):
         help="Schema definition for output event QTable",
     ).tag(config=True)
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config=config, parent=parent, **kwargs)
         self.quality_query = DL2EventQualityQuery(parent=self)
 
@@ -149,7 +160,7 @@ class DL2EventPreprocessor(Component):
 
         Parameters
         ----------
-        events : QTable
+        events
             Input event table.
 
         Returns
@@ -270,9 +281,9 @@ class DL2EventLoader(Component):
 
     Parameters
     ----------
-    file : pathlib.Path
+    file
         HDF5 event file to read.
-    target_spectrum : Spectra
+    target_spectrum
         Reference spectrum used for spectral reweighting.
     **kwargs
         Component configuration and trait values, including the choice of event reader.
@@ -292,7 +303,7 @@ class DL2EventLoader(Component):
         help="Extra keyword arguments passed to the event reading function, e.g., {'path': '/dl2/event/telescope/Reconstructor'}",
     ).tag(config=True)
 
-    def __init__(self, file: Path, target_spectrum: "Spectra", **kwargs):  # noqa: F821
+    def __init__(self, file: Path, target_spectrum: "Spectra", **kwargs: Any) -> None:  # noqa: F821
         from ..irf.spectra import SPECTRA
 
         super().__init__(**kwargs)
@@ -308,9 +319,9 @@ class DL2EventLoader(Component):
 
         Parameters
         ----------
-        chunk_size : int
+        chunk_size
             Size of chunks to read from the file.
-        obs_time : Quantity
+        obs_time
             Observation time to scale weights.
 
         Returns
@@ -362,9 +373,9 @@ class DL2EventLoader(Component):
 
         Parameters
         ----------
-        loader : TableLoader
+        loader
             Loader object for reading from the input file.
-        obs_time : Quantity
+        obs_time
             Total observation time.
 
         Returns
@@ -440,7 +451,7 @@ class DL2EventLoader(Component):
 
         Parameters
         ----------
-        events : QTable
+        events
             Table containing normalized events.
 
         Returns
@@ -500,13 +511,13 @@ class DL2EventLoader(Component):
 
         Parameters
         ----------
-        events : QTable
+        events
             Input events.
-        spectrum : PowerLaw
+        spectrum
             Spectrum from simulation.
-        kind : str
+        kind
             Type of events ("gammas", etc.).
-        fov_offset_bins : Quantity, optional
+        fov_offset_bins
             Offset bins for integrating the diffuse flux into point source bins.
 
         Returns

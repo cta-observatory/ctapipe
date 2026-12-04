@@ -14,6 +14,10 @@ Todo:
 
 """
 
+from typing import Self
+
+from ctapipe.instrument.optics import SizeType
+
 from ..coordinates import CameraFrame
 from .camera import CameraDescription
 from .guess import guess_telescope, unknown_telescope
@@ -32,11 +36,11 @@ class TelescopeDescription:
 
     Parameters
     ----------
-    name : str
+    name
         Name of the telescope design.
-    optics : OpticsDescription
+    optics
         Optical system of the telescope.
-    camera : CameraDescription
+    camera
         Camera geometry and readout description.
 
     Attributes
@@ -62,7 +66,7 @@ class TelescopeDescription:
         name: str,
         optics: OpticsDescription,
         camera: CameraDescription,
-    ):
+    ) -> None:
         if not isinstance(name, str):
             raise TypeError("`name` must be a str")
 
@@ -84,16 +88,16 @@ class TelescopeDescription:
         return self.optics == other.optics and self.camera == other.camera
 
     @classmethod
-    def from_name(cls, optics_name, camera_name):
+    def from_name(cls, optics_name: str, camera_name: str) -> Self:
         """
         Construct a TelescopeDescription from a name (telescope description string)
 
         Parameters
         ----------
-        optics_name : str
+        optics_name
            optics name (e.g. LST, or SST-ASTRI), also called
            telescope_description
-        camera_name : str
+        camera_name
            camera name
 
         Notes
@@ -129,17 +133,17 @@ class TelescopeDescription:
         return cls(name=result.name, optics=optics, camera=camera)
 
     @property
-    def camera_name(self):
+    def camera_name(self) -> str:
         """Name of the camera"""
         return self.camera.name
 
     @property
-    def optics_name(self):
+    def optics_name(self) -> str:
         """Name of the optics"""
         return self.optics.name
 
     @property
-    def type(self):
+    def type(self) -> SizeType:
         """Size classification"""
         return self.optics.size_type
 

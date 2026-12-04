@@ -11,6 +11,7 @@ TODO:
 
 import numpy as np
 import numpy.ma as ma
+from numpy.typing import ArrayLike
 from scipy.ndimage import map_coordinates
 from scipy.spatial import Delaunay
 
@@ -26,51 +27,51 @@ class UnstructuredInterpolator:
 
     Parameters
     ----------
-    keys : ndarray
+    keys
         Sample coordinates with shape ``(n_samples, n_dimensions)``.
-    values : array-like
+    values
         Numeric values, arrays, or callable objects associated with the sample
         coordinates in the same order.
-    function_name : str or None, optional
+    function_name
         Method to call on object-valued samples. None calls the objects directly.
-    remember_last : bool, optional
+    remember_last
         Reuse the previous simplex information where possible.
-    bounds : array-like or None, optional
+    bounds
         Lower and upper coordinates of each gridded template axis, needed when
         resampling numeric templates at specified positions.
-    dtype : numpy.dtype or None, optional
+    dtype
         Data type for the stored template values and bounds. None infers the data type.
     """
 
     def __init__(
         self,
-        keys,
-        values,
-        function_name=None,
-        remember_last=False,
-        bounds=None,
-        dtype=None,
-    ):
+        keys: ArrayLike,
+        values: ArrayLike,
+        function_name: str | None = None,
+        remember_last: bool = False,
+        bounds: ArrayLike | None = None,
+        dtype: np.dtype | None = None,
+    ) -> None:
         """
         Build a Delaunay triangulation for interpolation on unstructured samples.
 
         Parameters
         ----------
-        keys : array-like
+        keys
             Sample coordinates with shape (n_samples, n_dimensions).
-        values : array-like
+        values
             Numeric values, arrays, or callable objects associated with the sample
             coordinates, in the same order.
-        function_name : str or None, optional
+        function_name
             Method to call on object-valued samples. With None, call the objects
             directly. Ignored for numeric values.
-        remember_last : bool, optional
+        remember_last
             Allow reuse of the previous interpolation simplex information when
             evaluating the same or nearby points.
-        bounds : array-like or None, optional
+        bounds
             Lower and upper coordinates for each gridded image axis. Supply bounds
             when evaluating array-valued image templates at separate pixel positions.
-        dtype : numpy.dtype or None, optional
+        dtype
             Data type for stored values and grid bounds. If None, infer it from
             the inputs.
         """
@@ -119,7 +120,7 @@ class UnstructuredInterpolator:
         self._previous_points = None
         self.reset()
 
-    def reset(self):
+    def reset(self) -> None:
         """
         Reset interpolation state saved for the previous event.
 
@@ -131,7 +132,9 @@ class UnstructuredInterpolator:
         self._previous_hull = None
         self._previous_points = None
 
-    def __call__(self, points, eval_points=None):
+    def __call__(
+        self, points: ArrayLike, eval_points: np.ndarray | None = None
+    ) -> np.ndarray:
         """
         Interpolate sample values linearly on the Delaunay triangulation.
 
@@ -141,11 +144,11 @@ class UnstructuredInterpolator:
 
         Parameters
         ----------
-        points : array-like
+        points
             Query coordinates with shape ``(n_queries, n_dimensions)``, or a
             single point with shape ``(n_dimensions,)``. Use points inside the
             convex hull of the sample coordinates for interpolation.
-        eval_points : ndarray or None, optional
+        eval_points
             For gridded templates with bounds, evaluate each template at
             positions of shape ``(n_queries, n_positions, 2)``, in the coordinate
             units of those bounds. For object-valued samples, provide the

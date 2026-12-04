@@ -5,6 +5,7 @@ combines energy estimates, arrival directions, or particle-type scores.
 """
 
 from abc import abstractmethod
+from typing import Any
 
 import astropy.units as u
 import numpy as np
@@ -61,7 +62,7 @@ class StereoCombiner(Component):
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             Event with telescope-wise DL2 predictions. The combiner stores the stereo
             prediction in the event's subarray DL2 data.
         """
@@ -73,7 +74,7 @@ class StereoCombiner(Component):
 
         Parameters
         ----------
-        mono_predictions : astropy.table.Table
+        mono_predictions
             Telescope-wise predictions with observation and event IDs for grouping rows
             into array events.
         """
@@ -115,7 +116,7 @@ class StereoMeanCombiner(StereoCombiner):
         help="If true, calculate exp(mean(log(values))).",
     ).tag(config=True)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
 
         self.supported = {
@@ -294,7 +295,7 @@ class StereoMeanCombiner(StereoCombiner):
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             Event with telescope-wise DL2 predictions under the configured prefix.
             Supply DL1 image parameters when using image-based weights. The result is
             written to subarray DL2 in place.
@@ -325,7 +326,7 @@ class StereoMeanCombiner(StereoCombiner):
 
         Parameters
         ----------
-        mono_predictions : astropy.table.Table
+        mono_predictions
             Telescope predictions with observation and event IDs, validity flags, and
             the columns for the configured property and prefix. Include the relevant
             Hillas and leakage columns when using image-based weights.

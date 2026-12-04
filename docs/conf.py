@@ -89,6 +89,7 @@ templates_path = ["_templates"]
 
 def setup(app):
     app.add_css_file("ctapipe.css")
+    app.connect("missing-reference", resolve_numpy_type_reference, priority=400)
 
     # fix trait aliases generating doc warnings
     from ctapipe.core import traits
@@ -114,6 +115,34 @@ def setup(app):
     for alias in aliases:
         getattr(traits, alias).__name__ = alias
         getattr(traits, alias).__module__ = "ctapipe.core.traits"
+
+
+def resolve_numpy_type_reference(_app, _env, node, _contnode):
+    """Let intersphinx find type hints documented as NumPy data or attributes.
+
+    Parameters
+    ----------
+    _app
+        Sphinx application that emitted the event.
+    _env
+        Build environment for the document containing the reference.
+    node
+        Pending cross-reference whose role may be updated.
+    _contnode
+        Node containing the reference's display text.
+    """
+    if (
+        node.get("refdomain") == "py"
+        and node.get("reftype") == "class"
+        and node.get("reftarget")
+        in {
+            "numpy.float32",
+            "numpy.typing.ArrayLike",
+            "numpy.typing.NDArray",
+            "numpy.uint32",
+        }
+    ):
+        node["reftype"] = "obj"
 
 
 def add_reference_type(prefix, objs):
@@ -171,6 +200,11 @@ nitpick_ignore = add_reference_type(
         "ctapipe.core.container.T2",
         "DTypeLike",
         "numpy._typing._dtype_like.DTypeLike",
+        # These return and parameter types have no entry in our inventories.
+        "ctapipe.instrument.guess.GuessingResult",
+        "ctapipe.io.tableloader.ChunkIterator",
+        "hist.hist.Hist",
+        "requests.auth.AuthBase",
         # astropy, new errors in 8.0, see https://github.com/astropy/astropy/issues/19933
         "Attribute",
         "BaseDifferential",

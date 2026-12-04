@@ -41,7 +41,7 @@ class MonitoringInterpolator(Component, metaclass=ABCMeta):
 
     Parameters
     ----------
-    h5file : None | tables.File
+    h5file
         An open hdf5 file with read access.
     **kwargs
         Component configuration and trait values for the interpolator. Pass
@@ -59,15 +59,15 @@ class MonitoringInterpolator(Component, metaclass=ABCMeta):
         self.h5file = h5file
 
     @abstractmethod
-    def __call__(self, tel_id: int, time: Time):
+    def __call__(self, tel_id: int, time: Time) -> Any:
         """
         Interpolates monitoring data for a given timestamp
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope id.
-        time : astropy.time.Time
+        time
             Time for which to interpolate the monitoring data.
 
         """
@@ -84,9 +84,9 @@ class MonitoringInterpolator(Component, metaclass=ABCMeta):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope id.
-        input_table : astropy.table.Table
+        input_table
             Table of pointing values, expected columns
             are always ``time`` as ``Time`` column and
             other columns for the data that is to be interpolated.
@@ -131,7 +131,7 @@ class LinearInterpolator(MonitoringInterpolator):
 
     Parameters
     ----------
-    h5file : None | tables.File
+    h5file
         An open hdf5 file with read access.
     **kwargs
         Component configuration and trait values. Use ``bounds_error`` and
@@ -185,9 +185,9 @@ class PointingInterpolator(LinearInterpolator):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope id.
-        time : astropy.time.Time
+        time
             Time for which to interpolate the pointing.
 
         Returns
@@ -210,9 +210,9 @@ class PointingInterpolator(LinearInterpolator):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope id.
-        input_table : astropy.table.Table
+        input_table
             Table of pointing values, expected columns
             are ``time`` as ``Time`` column, ``azimuth`` and ``altitude``
             as quantity columns for pointing and pointing correction data.
@@ -254,7 +254,7 @@ class ChunkInterpolator(MonitoringInterpolator):
 
     Parameters
     ----------
-    h5file : tables.File or None, optional
+    h5file
         Open monitoring HDF5 file for lazy loading. With None, supply the monitoring
         tables using `add_table`.
     **kwargs
@@ -282,11 +282,11 @@ class ChunkInterpolator(MonitoringInterpolator):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope id.
-        time : astropy.time.Time
+        time
             Time for which to interpolate the data.
-        timestamp_tolerance : astropy.units.Quantity
+        timestamp_tolerance
             Time difference in seconds to consider two timestamps equal. Default is 0s.
 
         Returns
@@ -314,9 +314,9 @@ class ChunkInterpolator(MonitoringInterpolator):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope id.
-        input_table : astropy.table.Table
+        input_table
             Table of values to be interpolated, expected columns
             are ``time_start`` as ``validity start Time`` column,
             ``time_end`` as ``validity end Time`` and the specified columns

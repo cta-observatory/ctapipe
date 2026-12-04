@@ -2,6 +2,8 @@
 Classes pertaining to the description of a Cherenkov camera
 """
 
+from typing import Self
+
 from ctapipe.utils import find_all_matching_datasets
 
 from ..warnings import warn_from_name
@@ -20,11 +22,11 @@ class CameraDescription:
 
     Parameters
     ----------
-    name : str
+    name
         Camera name (e.g. NectarCam, LSTCam, ...)
-    geometry : CameraGeometry
+    geometry
        The pixel geometry of this camera
-    readout : CameraReadout
+    readout
        The readout properties for this camera
     """
 
@@ -34,7 +36,9 @@ class CameraDescription:
         "readout",
     )
 
-    def __init__(self, name, geometry: CameraGeometry, readout: CameraReadout):
+    def __init__(
+        self, name: str, geometry: CameraGeometry, readout: CameraReadout
+    ) -> None:
         self.name = name
         self.geometry = geometry
         self.readout = readout
@@ -47,7 +51,7 @@ class CameraDescription:
         return self.geometry == other.geometry and self.readout == other.readout
 
     @classmethod
-    def get_known_camera_names(cls):
+    def get_known_camera_names(cls) -> list[str]:
         """
         Returns a list of camera names that are available currently on the system.
 
@@ -62,12 +66,12 @@ class CameraDescription:
         return find_all_matching_datasets(pattern, regexp_group=1)
 
     @classmethod
-    def from_name(cls, name):
+    def from_name(cls, name: str) -> Self:
         """Construct a CameraDescription from a camera name
 
         Parameters
         ----------
-        name : str
+        name
             Camera name (e.g. NectarCam, LSTCam, ...)
 
 

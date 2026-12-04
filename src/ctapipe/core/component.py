@@ -6,13 +6,17 @@ import weakref
 from abc import ABCMeta
 from inspect import cleandoc, isabstract
 from logging import getLogger
+from typing import TYPE_CHECKING, Any, Self
 
 from docutils.core import publish_parts
 from docutils.writers.html5_polyglot import Writer as HTML5Writer
 from traitlets import TraitError
-from traitlets.config import Configurable
+from traitlets.config import Config, Configurable
 
 from .plugins import detect_and_import_plugins
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = ["non_abstract_children", "Component"]
 
@@ -59,13 +63,13 @@ def find_config_in_hierarchy(parent, class_name, trait_name):
     return subconfig[trait_name]
 
 
-def non_abstract_children(base):
+def non_abstract_children(base: type) -> list[type]:
     """
     Return all non-abstract subclasses of a base class recursively.
 
     Parameters
     ----------
-    base : class
+    base
         High level class object that is inherited by the
         desired subclasses
 
@@ -137,24 +141,29 @@ class Component(Configurable, metaclass=AbstractConfigurableMeta):
 
     Parameters
     ----------
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration from a file, command-line arguments, or another caller.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
         Trait values that override the configuration.
     """
 
-    def __init__(self, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Initialize component configuration and logging.
 
         Parameters
         ----------
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration from a file, command-line arguments, or other caller.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             When a component or tool creates a child component, pass
             ``parent=self`` so the child inherits its configuration and uses
             a child of its logger. Leave ``config`` unset in this case.
@@ -201,20 +210,26 @@ class Component(Configurable, metaclass=AbstractConfigurableMeta):
                 raise TraitError(f"Traitlet does not exist: {key}")
 
     @classmethod
-    def from_name(cls, name, config=None, parent=None, **kwargs):
+    def from_name(
+        cls,
+        name: str,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> Self:
         """
         Obtain an instance of a subclass via its name
 
         Parameters
         ----------
-        name : str
+        name
             Name of the subclass to obtain
-        config : traitlets.loader.Config
+        config
             Configuration specified by config file or cmdline arguments.
             Used to set traitlet values.
             This argument is typically only specified when using this method
             from within a Tool.
-        parent : ctapipe.core.Tool
+        parent
             Tool executable that is calling this component.
             Passes the correct logger and configuration to the component.
             This argument is typically only specified when using this method
@@ -231,7 +246,7 @@ class Component(Configurable, metaclass=AbstractConfigurableMeta):
         return requested_subclass(config=config, parent=parent, **kwargs)
 
     @classmethod
-    def non_abstract_subclasses(cls):
+    def non_abstract_subclasses(cls) -> dict[str, type]:
         """
         Get a dict of all non-abstract subclasses of this class.
 
@@ -250,7 +265,7 @@ class Component(Configurable, metaclass=AbstractConfigurableMeta):
         subclasses = {base.__name__: base for base in non_abstract_children(cls)}
         return subclasses
 
-    def get_current_config(self):
+    def get_current_config(self) -> dict[str, Any]:
         """Return the current configurable trait values as a nested dictionary.
 
         The result includes default values and the configuration of nested tools and

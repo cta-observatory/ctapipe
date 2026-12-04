@@ -2,6 +2,7 @@
 
 import bisect
 import warnings
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -24,11 +25,11 @@ class IndexFinder:
 
     Parameters
     ----------
-    values : sequence of float
+    values
         Numeric values to index. Indices refer to the original input order.
     """
 
-    def __init__(self, values):
+    def __init__(self, values: Sequence[float]) -> None:
         if len(np.unique(values)) != len(values):
             warnings.warn("Duplicated values in IndexFinder")
 
@@ -54,13 +55,13 @@ class IndexFinder:
                 rank -= 1
         return rank
 
-    def closest(self, target):
+    def closest(self, target: float) -> int:
         """
         Return the index of the closest value in the original sequence.
 
         Parameters
         ----------
-        target : float
+        target
             Value for which to find the nearest entry in the indexed sequence.
         """
         if len(self.nums) == 1:

@@ -35,7 +35,7 @@ parser.add_argument(
 )
 
 
-def main(args=None):
+def main(args: list[str] | None = None) -> None:
     """
     Download data needed for astropy coordinate transformations into a cache directory.
 
@@ -44,7 +44,7 @@ def main(args=None):
 
     Parameters
     ----------
-    args : list of str or None, optional
+    args
         Command-line options for the cache directory and forced refresh. With None, use
         the process arguments.
     """

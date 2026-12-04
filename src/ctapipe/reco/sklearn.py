@@ -6,8 +6,9 @@ import pathlib
 import warnings
 from abc import abstractmethod
 from collections import defaultdict
+from collections.abc import Hashable
 from copy import deepcopy
-from typing import override
+from typing import TYPE_CHECKING, Any, Self, override
 
 import astropy.units as u
 import numpy as np
@@ -21,6 +22,8 @@ from tables import open_file
 from tqdm import tqdm
 from traitlets import TraitError, observe
 
+from ctapipe.atmosphere import AtmosphereDensityProfile
+from ctapipe.instrument.telescope import TelescopeDescription
 from ctapipe.io.models import BagItWriter
 
 from ..containers import (
@@ -47,6 +50,12 @@ from .reconstructor import ReconstructionProperty, Reconstructor
 from .stereo_combination import StereoCombiner
 from .telescope_event_handling import get_subarray_index
 from .utils import add_defaults_and_meta
+
+if TYPE_CHECKING:
+    from sklearn.base import BaseEstimator
+
+    from ctapipe.core.tool import Tool
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 __all__ = [
     "SKLearnReconstructor",
@@ -107,15 +116,15 @@ class SKLearnReconstructor(Reconstructor):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription or None, optional
+    subarray
         Subarray used to identify telescope types and supply instrument features.
         Required when creating a new reconstructor.
-    atmosphere_profile : AtmosphereDensityProfile or None, optional
+    atmosphere_profile
         Profile passed to the base reconstructor when creating a new model.
-    models : dict or None, optional
+    models
         Preconstructed estimators keyed by telescope type for a new reconstructor. With
         None, start with an empty model mapping.
-    n_jobs : int or None, optional
+    n_jobs
         Unused by this initializer. Set the ``n_jobs`` trait through the component
         configuration, or supply a supported threading option in ``model_config``.
     **kwargs
@@ -162,8 +171,13 @@ class SKLearnReconstructor(Reconstructor):
     ).tag(config=True)
 
     def __init__(
-        self, subarray=None, atmosphere_profile=None, models=None, n_jobs=None, **kwargs
-    ):
+        self,
+        subarray: "SubarrayDescription | None" = None,
+        atmosphere_profile: AtmosphereDensityProfile | None = None,
+        models: "dict[Hashable, BaseEstimator] | None" = None,
+        n_jobs: int | None = None,
+        **kwargs: Any,
+    ) -> None:
         # Run the Component __init__ first to handle the configuration
         # and make `self.load_path` available
         Component.__init__(self, **kwargs)
@@ -223,7 +237,7 @@ class SKLearnReconstructor(Reconstructor):
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             Event providing the features for prediction and receiving the DL2 results
             in place.
         """
@@ -237,16 +251,16 @@ class SKLearnReconstructor(Reconstructor):
         return d
 
     @abstractmethod
-    def predict_table(self, key, table: Table) -> Table:
+    def predict_table(self, key: Hashable, table: Table) -> Table:
         """
         Predict on a table of events.
 
         Parameters
         ----------
-        key : Hashable
+        key
             Key of the model. Currently always a `~ctapipe.instrument.TelescopeDescription`
             as we train models per telescope type.
-        table : `~astropy.table.Table`
+        table
             Table of features
 
         Returns
@@ -256,15 +270,15 @@ class SKLearnReconstructor(Reconstructor):
             container definition(s)
         """
 
-    def write(self, path, overwrite=False):
+    def write(self, path: str | pathlib.Path, overwrite: bool = False) -> None:
         """
         Save the reconstructor, telescope-type models, and subarray in a BagIt archive.
 
         Parameters
         ----------
-        path : str or pathlib.Path
+        path
             Destination archive path.
-        overwrite : bool, optional
+        overwrite
             Replace an existing archive at that path if True.
         """
         path = pathlib.Path(path)
@@ -276,13 +290,19 @@ class SKLearnReconstructor(Reconstructor):
 
     @classmethod
     @override
-    def read(cls, path, parent=None, subarray=None, **kwargs):
+    def read(
+        cls,
+        path: str | pathlib.Path,
+        parent: "Component | Tool | None" = None,
+        subarray: "SubarrayDescription | None" = None,
+        **kwargs: Any,
+    ) -> Self:
         instance = super().read(path, parent=parent, subarray=subarray, **kwargs)
         _model_keys_to_str(instance, path)
         return instance
 
     @lazyproperty
-    def instrument_table(self):
+    def instrument_table(self) -> QTable:
         """Return the joined layout, optics, and camera table used to build features."""
         return QTable(self.subarray.to_table("joined"))
 
@@ -302,15 +322,15 @@ class SKLearnReconstructor(Reconstructor):
 
         return np.array(table[self.target][mask])
 
-    def fit(self, key, table):
+    def fit(self, key: str, table: Table) -> None:
         """
         Create and fit a new model for ``key`` using the data in ``table``.
 
         Parameters
         ----------
-        key : str
+        key
             Telescope-type key under which to store the trained estimator.
-        table : astropy.table.Table
+        table
             Training rows with the configured feature and target columns. Rows with NaN
             features are dropped.
         """
@@ -474,7 +494,7 @@ class EnergyRegressor(SKLearnRegressionReconstructor):
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             Event with telescope image features. Energy estimates and their
             validity are written in place to telescope and subarray DL2 data.
         """
@@ -506,15 +526,17 @@ class EnergyRegressor(SKLearnRegressionReconstructor):
 
         self.stereo_combiner(event)
 
-    def predict_table(self, key, table: Table) -> dict[ReconstructionProperty, Table]:
+    def predict_table(
+        self, key: str, table: Table
+    ) -> dict[ReconstructionProperty, Table]:
         """
         Predict telescope-wise shower energies for a table of events.
 
         Parameters
         ----------
-        key : str
+        key
             Telescope-type key of the energy model.
-        table : astropy.table.Table
+        table
             Event feature table for this telescope type.
 
         Returns
@@ -565,7 +587,7 @@ class ParticleClassifier(SKLearnClassificationReconstructor):
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             Event with telescope image features. Classification scores and their
             validity are written in place to telescope and subarray DL2 data.
         """
@@ -595,15 +617,17 @@ class ParticleClassifier(SKLearnClassificationReconstructor):
 
         self.stereo_combiner(event)
 
-    def predict_table(self, key, table: Table) -> dict[ReconstructionProperty, Table]:
+    def predict_table(
+        self, key: str, table: Table
+    ) -> dict[ReconstructionProperty, Table]:
         """
         Predict telescope-wise particle classification scores for a table of events.
 
         Parameters
         ----------
-        key : str
+        key
             Telescope-type key of the classifier model.
-        table : astropy.table.Table
+        table
             Event feature table for this telescope type.
 
         Returns
@@ -644,12 +668,12 @@ class DispReconstructor(Reconstructor):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription or None, optional
+    subarray
         Subarray used to identify telescope types and supply instrument features.
         Required when creating a new reconstructor.
-    atmosphere_profile : AtmosphereDensityProfile or None, optional
+    atmosphere_profile
         Profile passed to the base reconstructor when creating a new model.
-    models : dict or None, optional
+    models
         Mapping from telescope type to pairs of displacement-magnitude and sign
         estimators. With None, start with an empty model mapping.
     **kwargs
@@ -714,7 +738,13 @@ class DispReconstructor(Reconstructor):
         help="If given, load serialized model from this path.",
     ).tag(config=True)
 
-    def __init__(self, subarray=None, atmosphere_profile=None, models=None, **kwargs):
+    def __init__(
+        self,
+        subarray: "SubarrayDescription | None" = None,
+        atmosphere_profile: AtmosphereDensityProfile | None = None,
+        models: "dict[Hashable, tuple[BaseEstimator, BaseEstimator]] | None" = None,
+        **kwargs: Any,
+    ) -> None:
         # Run the Component __init__ first to handle the configuration
         # and make `self.load_path` available
         Component.__init__(self, **kwargs)
@@ -792,15 +822,15 @@ class DispReconstructor(Reconstructor):
 
         return abs_norm, sign_norm
 
-    def fit(self, key, table):
+    def fit(self, key: str, table: Table) -> None:
         """
         Create and fit new models for ``key`` using the data in ``table``.
 
         Parameters
         ----------
-        key : str
+        key
             Telescope-type key under which to store the trained DISP estimators.
-        table : astropy.table.Table
+        table
             Training rows with the configured features and true displacement target.
             Rows with NaN features are dropped.
         """
@@ -812,15 +842,15 @@ class DispReconstructor(Reconstructor):
         self._models[key][0].fit(X, norm)
         self._models[key][1].fit(X, sign)
 
-    def write(self, path, overwrite=False):
+    def write(self, path: str | pathlib.Path, overwrite: bool = False) -> None:
         """
         Save the DISP reconstructor, telescope-type models, and subarray to an archive.
 
         Parameters
         ----------
-        path : str or pathlib.Path
+        path
             Destination BagIt archive path.
-        overwrite : bool, optional
+        overwrite
             Replace an existing archive at that path if True.
         """
         path = pathlib.Path(path)
@@ -832,13 +862,19 @@ class DispReconstructor(Reconstructor):
 
     @classmethod
     @override
-    def read(cls, path, parent=None, subarray=None, **kwargs):
+    def read(
+        cls,
+        path: str | pathlib.Path,
+        parent: "Component | Tool | None" = None,
+        subarray: "SubarrayDescription | None" = None,
+        **kwargs: Any,
+    ) -> Self:
         instance = super().read(path, parent=parent, subarray=subarray, **kwargs)
         _model_keys_to_str(instance, path)
         return instance
 
     @lazyproperty
-    def instrument_table(self):
+    def instrument_table(self) -> Table:
         """Return the joined layout, optics, and camera table for DISP features."""
         return self.subarray.to_table("joined")
 
@@ -880,7 +916,7 @@ class DispReconstructor(Reconstructor):
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             Event with telescope image parameters and pointing. The method writes
             the DISP and direction predictions per telescope and combines the
             directions into a subarray DL2 geometry estimate.
@@ -938,15 +974,17 @@ class DispReconstructor(Reconstructor):
 
         self.stereo_combiner(event)
 
-    def predict_table(self, key, table: Table) -> dict[ReconstructionProperty, Table]:
+    def predict_table(
+        self, key: str, table: Table
+    ) -> dict[ReconstructionProperty, Table]:
         """
         Predict on a table of events.
 
         Parameters
         ----------
-        key : str
+        key
             Telescope-type key used to select the DISP regression and sign models.
-        table : `~astropy.table.Table`
+        table
             Table of features
 
         Returns
@@ -1028,10 +1066,10 @@ class CrossValidator(Component):
 
     Parameters
     ----------
-    model_component : SKLearnReconstructor or DispReconstructor
+    model_component
         Reconstruction component defining the model, features, and training target to
         validate.
-    overwrite : bool, optional
+    overwrite
         Replace an existing cross-validation output file if True.
     **kwargs
         Component configuration and trait values, such as the fold count and output
@@ -1058,7 +1096,12 @@ class CrossValidator(Component):
         default_value=1337, help="Random seed for splitting the training data."
     ).tag(config=True)
 
-    def __init__(self, model_component, overwrite=False, **kwargs):
+    def __init__(
+        self,
+        model_component: SKLearnReconstructor | DispReconstructor,
+        overwrite: bool = False,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(**kwargs)
         self.model_component = model_component
         self.rng = np.random.default_rng(self.rng_seed)
@@ -1088,7 +1131,7 @@ class CrossValidator(Component):
 
             self.h5file = open_file(self.output_path, mode="w")
 
-    def close(self):
+    def close(self) -> None:
         """Close the output hdf5 file, if ``self.output_path`` is given."""
         if self.output_path:
             self.h5file.close()
@@ -1143,17 +1186,22 @@ class CrossValidator(Component):
 
             yield train_mask[reverse_idx], test_mask[reverse_idx]
 
-    def __call__(self, telescope_type, table, keep_subarray_events=False):
+    def __call__(
+        self,
+        telescope_type: str | TelescopeDescription,
+        table: Table,
+        keep_subarray_events: bool = False,
+    ) -> None:
         """Perform cross validation for the given model.
 
         Parameters
         ----------
-        telescope_type : str or TelescopeDescription
+        telescope_type
             Telescope type labeling the training sample and its validation results.
-        table : astropy.table.Table
+        table
             Training events for this telescope type, with the features and target needed
             by the model.
-        keep_subarray_events : bool, optional
+        keep_subarray_events
             Keep telescope rows from the same subarray event in the same fold for energy
             or classification models. DISP validation splits telescope events.
         """

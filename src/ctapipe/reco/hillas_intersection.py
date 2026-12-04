@@ -7,10 +7,14 @@
 
 import itertools
 import warnings
+from typing import TYPE_CHECKING, Any
 
 import astropy.units as u
 import numpy as np
 from astropy.coordinates import AltAz, SkyCoord
+
+from ctapipe.atmosphere import AtmosphereDensityProfile
+from ctapipe.containers import SubarrayEventContainer
 
 from ..containers import HillasParametersContainer, ReconstructedGeometryContainer
 from ..coordinates import (
@@ -27,6 +31,9 @@ from .reconstructor import (
     ReconstructionProperty,
     TooFewTelescopesException,
 )
+
+if TYPE_CHECKING:
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 __all__ = ["HillasIntersection"]
 
@@ -88,10 +95,10 @@ class HillasIntersection(HillasGeometryReconstructor):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray providing the telescope positions and camera geometries for the
         shower-axis intersections.
-    atmosphere_profile : AtmosphereDensityProfile or None, optional
+    atmosphere_profile
         Atmospheric profile stored by the base reconstructor. This reconstruction
         estimates shower maximum geometrically.
     **kwargs
@@ -107,16 +114,21 @@ class HillasIntersection(HillasGeometryReconstructor):
     property = ReconstructionProperty.GEOMETRY
     needs_atmosphere_profile = False
 
-    def __init__(self, subarray, atmosphere_profile=None, **kwargs):
+    def __init__(
+        self,
+        subarray: "SubarrayDescription",
+        atmosphere_profile: AtmosphereDensityProfile | None = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Weighting must be a function similar to the weight_mean_intensity function already implemented
 
         Parameters
         ----------
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             Subarray providing the telescope positions and camera geometries for the
             shower-axis intersections.
-        atmosphere_profile : AtmosphereDensityProfile or None, optional
+        atmosphere_profile
             Atmospheric profile stored by the base reconstructor. This reconstruction
             estimates shower maximum geometrically.
         **kwargs
@@ -132,13 +144,13 @@ class HillasIntersection(HillasGeometryReconstructor):
         if self.weighting == "harmonic-mean-intensity":
             self._weight_method = self.weight_mean_intensity
 
-    def __call__(self, event):
+    def __call__(self, event: SubarrayEventContainer) -> None:
         """
         Perform stereo reconstruction on event.
 
         Parameters
         ----------
-        event : `~ctapipe.containers.SubarrayEventContainer`
+        event
             The event, needs to have dl1 parameters.
             Will be filled with the corresponding dl2 containers,
             reconstructed stereo geometry and telescope-wise impact position.
@@ -319,7 +331,9 @@ class HillasIntersection(HillasGeometryReconstructor):
             prefix=self.__class__.__name__,
         )
 
-    def reconstruct_nominal(self, hillas_parameters):
+    def reconstruct_nominal(
+        self, hillas_parameters: dict[int, HillasParametersContainer]
+    ) -> tuple[float, float, float, float]:
         """
         Reconstruct the arrival direction by crossing image axes in the nominal frame.
 
@@ -328,7 +342,7 @@ class HillasIntersection(HillasGeometryReconstructor):
 
         Parameters
         ----------
-        hillas_parameters : dict
+        hillas_parameters
             Hillas parameter objects
 
         Returns
@@ -388,7 +402,12 @@ class HillasIntersection(HillasGeometryReconstructor):
 
         return x_pos, y_pos, np.sqrt(var_x), np.sqrt(var_y)
 
-    def reconstruct_tilted(self, hillas_parameters, tel_x, tel_y):
+    def reconstruct_tilted(
+        self,
+        hillas_parameters: dict[int, HillasParametersContainer],
+        tel_x: dict[int, u.Quantity],
+        tel_y: dict[int, u.Quantity],
+    ) -> tuple[float, float, float, float]:
         """
         Reconstruct the core position by crossing image axes in the tilted frame.
 
@@ -397,11 +416,11 @@ class HillasIntersection(HillasGeometryReconstructor):
 
         Parameters
         ----------
-        hillas_parameters : dict
+        hillas_parameters
             Hillas parameter objects
-        tel_x : dict
+        tel_x
             Telescope X positions, tilted system
-        tel_y : dict
+        tel_y
             Telescope Y positions, tilted system
 
         Returns
@@ -469,8 +488,16 @@ class HillasIntersection(HillasGeometryReconstructor):
         return x_pos, y_pos, np.sqrt(var_x), np.sqrt(var_y)
 
     def reconstruct_h_max(
-        self, source_x, source_y, core_x, core_y, hillas_parameters, tel_x, tel_y, zen
-    ):
+        self,
+        source_x: float,
+        source_y: float,
+        core_x: float,
+        core_y: float,
+        hillas_parameters: dict[int, HillasParametersContainer],
+        tel_x: dict[int, u.Quantity],
+        tel_y: dict[int, u.Quantity],
+        zen: float,
+    ) -> u.Quantity:
         """
         Estimate the altitude of shower maximum above sea level.
 
@@ -480,21 +507,21 @@ class HillasIntersection(HillasGeometryReconstructor):
 
         Parameters
         ----------
-        source_x : float
+        source_x
             Source X position in nominal system
-        source_y : float
+        source_y
             Source Y position in nominal system
-        core_x : float
+        core_x
             Core X position in nominal system
-        core_y : float
+        core_y
             Core Y position in nominal system
-        hillas_parameters : dict
+        hillas_parameters
             Dictionary of hillas parameters objects
-        tel_x : dict
+        tel_x
             Dictionary of telescope X positions in tilted frame
-        tel_y : dict
+        tel_y
             Dictionary of telescope Y positions in tilted frame
-        zen : float
+        zen
             Zenith angle of shower
 
         Returns
@@ -544,23 +571,30 @@ class HillasIntersection(HillasGeometryReconstructor):
         return u.Quantity(mean_height, u.m)
 
     @staticmethod
-    def intersect_lines(xp1, yp1, phi1, xp2, yp2, phi2):
+    def intersect_lines(
+        xp1: np.ndarray,
+        yp1: np.ndarray,
+        phi1: np.ndarray,
+        xp2: np.ndarray,
+        yp2: np.ndarray,
+        phi2: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         Perform intersection of two lines. This code is borrowed from read_hess.
 
         Parameters
         ----------
-        xp1 : ndarray
+        xp1
             X position of first image
-        yp1 : ndarray
+        yp1
             Y position of first image
-        phi1 : ndarray
+        phi1
             Rotation angle of first image
-        xp2 : ndarray
+        xp2
             X position of second image
-        yp2 : ndarray
+        yp2
             Y position of second image
-        phi2 : ndarray
+        phi2
             Rotation angle of second image
 
         Returns
@@ -592,15 +626,17 @@ class HillasIntersection(HillasGeometryReconstructor):
         return xs, ys
 
     @staticmethod
-    def weight_mean_intensity(p1, p2):
+    def weight_mean_intensity(
+        p1: float | np.ndarray, p2: float | np.ndarray
+    ) -> float | np.ndarray:
         """
         Weight a telescope pair by the charges of its cleaned images.
 
         Parameters
         ----------
-        p1 : float or ndarray
+        p1
             Integrated charge of the first cleaned image.
-        p2 : float or ndarray
+        p2
             Integrated charge of the second cleaned image, in the same units as p1.
 
         Returns
@@ -611,15 +647,17 @@ class HillasIntersection(HillasGeometryReconstructor):
         return (p1 * p2) / (p1 + p2)
 
     @staticmethod
-    def weight_sin(phi1, phi2):
+    def weight_sin(
+        phi1: float | np.ndarray | u.Quantity, phi2: float | np.ndarray | u.Quantity
+    ) -> float | np.ndarray | u.Quantity:
         """
         Weight an image-axis intersection by the opening angle of the axes.
 
         Parameters
         ----------
-        phi1 : float or ndarray or astropy.units.Quantity
+        phi1
             Orientation of the first image axis. Bare numbers are in radians.
-        phi2 : float or ndarray or astropy.units.Quantity
+        phi2
             Orientation of the second image axis in the same convention.
 
         Returns

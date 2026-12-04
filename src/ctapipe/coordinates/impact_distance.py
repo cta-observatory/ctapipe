@@ -5,6 +5,8 @@ The shower axis runs from the ground impact point along the simulated or reconst
 sky direction.
 """
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 from astropy import units as u
 from astropy.coordinates import SkyCoord
@@ -13,21 +15,26 @@ from ..containers import ReconstructedGeometryContainer, SimulatedShowerContaine
 from .ground_frames import GroundFrame, TiltedGroundFrame
 from .utils import altaz_to_righthanded_cartesian
 
+if TYPE_CHECKING:
+    from ctapipe.instrument.subarray import SubarrayDescription
+
 __all__ = ["shower_impact_distance", "impact_distance"]
 
 
-def impact_distance(point: np.ndarray, direction: np.ndarray, test_points: np.ndarray):
+def impact_distance(
+    point: np.ndarray, direction: np.ndarray, test_points: np.ndarray
+) -> np.ndarray:
     """Compute the distance from each point to a line.
 
     The line is specified by a point and a direction vector.
 
     Parameters
     ----------
-    point : np.ndarray
+    point
        point defining the line
-    direction : np.ndarray
+    direction
        direction vector
-    test_points : np.ndarray
+    test_points
        array of test points
     """
     return np.linalg.norm(
@@ -37,15 +44,15 @@ def impact_distance(point: np.ndarray, direction: np.ndarray, test_points: np.nd
 
 def shower_impact_distance(
     shower_geom: ReconstructedGeometryContainer | SimulatedShowerContainer,
-    subarray,
-):
+    subarray: "SubarrayDescription",
+) -> u.Quantity:
     """Computes the impact distance of the shower axis to the telescope positions
 
     Parameters
     ----------
-    shower_geom : ReconstructedGeometryContainer
+    shower_geom
         reconstructed shower geometry, must contain a core and alt/az position
-    subarray : SubarrayDescription
+    subarray
         SubarrayDescription from which to extract the telescope positions
 
     Returns

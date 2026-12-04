@@ -7,6 +7,7 @@ from pixel coordinates and image weights.
 import astropy.units as u
 import numpy as np
 from astropy.units import Quantity
+from numpy.typing import ArrayLike
 
 from ...exceptions import OptionalDependencyMissing
 from ...utils.quantities import all_to_value
@@ -19,7 +20,12 @@ except ModuleNotFoundError:
     Minuit = None
 
 
-def kundu_chaudhuri_circle_fit(x, y, weights, nan_errors_flag=False):
+def kundu_chaudhuri_circle_fit(
+    x: ArrayLike | Quantity,
+    y: ArrayLike | Quantity,
+    weights: ArrayLike,
+    nan_errors_flag: bool = False,
+) -> tuple[Quantity, Quantity, Quantity, Quantity, Quantity, Quantity]:
     """
     Fast and reliable analytical circle fitting method.
 
@@ -28,13 +34,13 @@ def kundu_chaudhuri_circle_fit(x, y, weights, nan_errors_flag=False):
 
     Parameters
     ----------
-    x : array-like or astropy quantity
+    x
         x coordinates of the points
-    y : array-like or astropy quantity
+    y
         y coordinates of the points
-    weights : array-like
+    weights
         weights of the points
-    nan_errors_flag : bool
+    nan_errors_flag
         The flag defines whether errors are set to NaN.
 
     Returns
@@ -85,8 +91,14 @@ def kundu_chaudhuri_circle_fit(x, y, weights, nan_errors_flag=False):
 
 
 def taubin_circle_fit(
-    x, y, mask, weights=None, r_initial=None, xc_initial=None, yc_initial=None
-):
+    x: ArrayLike | Quantity,
+    y: ArrayLike | Quantity,
+    mask: ArrayLike,
+    weights: ArrayLike | None = None,
+    r_initial: Quantity | None = None,
+    xc_initial: Quantity | None = None,
+    yc_initial: Quantity | None = None,
+) -> tuple[Quantity, Quantity, Quantity, Quantity, Quantity, Quantity]:
     """
     Perform a Taubin circle fit with weights (optional).
 
@@ -97,21 +109,21 @@ def taubin_circle_fit(
 
     Parameters
     ----------
-    x : array-like or astropy.units.Quantity
+    x
         x-coordinates of the points.
-    y : array-like or astropy.units.Quantity
+    y
         y-coordinates of the points.
-    mask : array-like of bool
+    mask
         Boolean mask indicating which pixels survive the cleaning process.
-    weights : array-like of float, optional
+    weights
         Weights for the points. If not provided, all points are assigned equal weights (1).
-    r_initial : astropy.units.Quantity, optional
+    r_initial
         Initial guess for the radius of the circle. If not provided, it defaults to 1.1 deg.
         1.1 deg. is the approximate Cherenkov photon angle produced by muons in the atmosphere
         at La Palma altitude (2426 m a.s.l.), with momentum greater than 15 GeV.
-    xc_initial : astropy.units.Quantity, optional
+    xc_initial
         Initial guess for the x-coordinate of the circle center. Defaults to 0.
-    yc_initial : astropy.units.Quantity, optional
+    yc_initial
         Initial guess for the y-coordinate of the circle center. Defaults to 0.
 
     Returns

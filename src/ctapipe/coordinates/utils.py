@@ -13,6 +13,8 @@ from astropy.time import Time
 from erfa.ufunc import p2s as cartesian_to_spherical
 from erfa.ufunc import s2p as spherical_to_cartesian
 
+from ctapipe.coordinates.ground_frames import GroundFrame
+
 from .ground_frames import _get_xyz
 from .nominal_frame import NominalFrame
 
@@ -27,7 +29,11 @@ __all__ = [
 _zero_m = u.Quantity(0, u.m)
 
 
-def altaz_to_righthanded_cartesian(alt, az, distance=1.0):
+def altaz_to_righthanded_cartesian(
+    alt: u.Quantity | float | np.ndarray,
+    az: u.Quantity | float | np.ndarray,
+    distance: float | np.ndarray | u.Quantity = 1.0,
+) -> np.ndarray | u.Quantity:
     """Convert altitude and azimuth to a right-handed Cartesian direction.
 
     The azimuth convention is left-handed.
@@ -36,11 +42,11 @@ def altaz_to_righthanded_cartesian(alt, az, distance=1.0):
 
     Parameters
     ----------
-    alt : astropy.units.Quantity or float or ndarray
+    alt
         Altitude. Give both angles as quantities or both as bare values in radians.
-    az : astropy.units.Quantity or float or ndarray
+    az
         Azimuth, in the same input convention as ``alt``.
-    distance : float or ndarray or astropy.units.Quantity, optional
+    distance
         Radial distance that sets the vector length. The default gives a unit
         direction vector. A quantity preserves its unit in the result.
     """
@@ -62,24 +68,34 @@ def altaz_to_righthanded_cartesian(alt, az, distance=1.0):
 
 
 @u.quantity_input(core_x=u.m, core_y=u.m, alt=u.rad, az=u.rad, distance=u.km)
-def get_point_on_shower_axis(core_x, core_y, alt, az, telescope_position, distance):
+def get_point_on_shower_axis(
+    core_x: u.Quantity,
+    core_y: u.Quantity,
+    alt: u.Quantity,
+    az: u.Quantity,
+    telescope_position: GroundFrame,
+    distance: u.Quantity,
+) -> AltAz:
     """
     Get a point on the shower axis in AltAz frame as seen by a telescope at the given position.
 
     Parameters
     ----------
-    core_x : u.Quantity[length]
+    core_x
         Impact x-coordinate
-    core_y : u.Quantity[length]
+        Use units of length.
+    core_y
         Impact y-coordinate
-    alt : u.Quantity[angle]
+        Use units of length.
+    alt
         Altitude of primary
-    az : u.Quantity[angle]
+    az
         Azimuth of primary
-    telescope_position : GroundFrame
+    telescope_position
         Telescope position
-    distance : u.Quantity[length]
+    distance
         Distance along the shower axis from the ground of the point returned.
+        Use units of length.
 
     Returns
     -------
@@ -98,7 +114,9 @@ def get_point_on_shower_axis(core_x, core_y, alt, az, telescope_position, distan
     return AltAz(alt=lat, az=-lon, copy=False)
 
 
-def altaz_to_nominal(az, alt, pointing_az, pointing_alt) -> SkyCoord:
+def altaz_to_nominal(
+    az: u.Quantity, alt: u.Quantity, pointing_az: u.Quantity, pointing_alt: u.Quantity
+) -> SkyCoord:
     """
     Compute nominal (FOV) coordinates from alt/az coordinates.
 
@@ -108,13 +126,13 @@ def altaz_to_nominal(az, alt, pointing_az, pointing_alt) -> SkyCoord:
 
     Parameters
     ----------
-    az : astropy.units.Quantity
+    az
         Event azimuth in the horizontal frame.
-    alt : astropy.units.Quantity
+    alt
         Event altitude in the horizontal frame.
-    pointing_az : astropy.units.Quantity
+    pointing_az
         Azimuth of the pointing direction that defines the nominal origin.
-    pointing_alt : astropy.units.Quantity
+    pointing_alt
         Altitude of the pointing direction that defines the nominal origin.
 
     Returns
@@ -144,15 +162,15 @@ def altaz_to_icrs(
 
     Parameters
     ----------
-    az : u.Quantity
+    az
         Horizontal azimuth, scalar or array
-    alt : u.Quantity
+    alt
         Horizontal altitude, scalar or array
-    obstime : Time
+    obstime
         Observation time, scalar or array
-    location : EarthLocation
+    location
         Observatory location
-    resolution : u.Quantity[time]
+    resolution
         Time resolution for the interpolation of obs_times. Higher values speed
         up the computation significantly for a large number of events.
 

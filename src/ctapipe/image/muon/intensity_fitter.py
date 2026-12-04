@@ -4,10 +4,12 @@ Muon Ring fitting to determine optical efficiency.
 
 from functools import lru_cache
 from math import erf
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from astropy import units as u
 from numba import double, vectorize
+from numpy.typing import NDArray
 from scipy.constants import alpha
 from scipy.ndimage import correlate1d
 
@@ -19,6 +21,9 @@ from ...core.traits import FloatTelescopeParameter, IntTelescopeParameter
 from ...exceptions import OptionalDependencyMissing
 from ...instrument.camera.geometry import PixelShape
 from ..pixel_likelihood import neg_log_likelihood_approx
+
+if TYPE_CHECKING:
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 try:
     from iminuit import Minuit
@@ -39,7 +44,12 @@ CIRCLE_HEXAGON_AREA_RATIO = np.pi / 2 / np.sqrt(3)
 SQRT2 = np.sqrt(2)
 
 
-def chord_length(radius, rho, phi, phi0=0):
+def chord_length(
+    radius: float | np.ndarray,
+    rho: float | np.ndarray,
+    phi: float | np.ndarray,
+    phi0: float = 0,
+) -> float | np.ndarray:
     """
     Function for integrating the length of a chord across a circle (effective chord length).
 
@@ -48,13 +58,14 @@ def chord_length(radius, rho, phi, phi0=0):
 
     Parameters
     ----------
-    radius : float or ndarray
+    radius
         radius of circle
-    rho : float or ndarray
+    rho
         fractional distance of impact point from circle center
-    phi : float or ndarray in radians
+    phi
         rotation angles to calculate length
-    phi0 : float
+        Give angles in radians.
+    phi0
         Phase corresponding to the azimuth of maximum
         intensity of the ring.
 
@@ -102,7 +113,12 @@ def _chord_length(radius, rho, phi, phi0):
     return effective_chord_length
 
 
-def intersect_circle(mirror_radius, r, angle, hole_radius=0):
+def intersect_circle(
+    mirror_radius: float,
+    r: float | np.ndarray,
+    angle: float | np.ndarray,
+    hole_radius: float = 0,
+) -> float | np.ndarray:
     """Compute the mirror path length along a line from the impact point.
 
     The line is specified by an impact point and an angle in the mirror frame. For a
@@ -110,14 +126,14 @@ def intersect_circle(mirror_radius, r, angle, hole_radius=0):
 
     Parameters
     ----------
-    mirror_radius : float
+    mirror_radius
         Radius of the outer reflector, in the same length units as ``r``.
-    r : float or ndarray
+    r
         Distance of the muon impact point from the reflector center.
-    angle : float or ndarray
+    angle
         Integration direction in radians in the mirror plane, relative to
         the direction in which the effective chord length is maximal.
-    hole_radius : float, optional
+    hole_radius
         Radius of the central opening, in the same units as the mirror radius.
         Use zero for a reflector without a central opening.
 
@@ -208,60 +224,63 @@ def create_profile(
 
 
 def image_prediction(
-    mirror_radius,
-    hole_radius,
-    impact_parameter,
-    phi,
-    center_x,
-    center_y,
-    radius,
-    ring_width,
-    pixel_x,
-    pixel_y,
-    pixel_diameter,
-    oversampling=3,
-    min_lambda=300 * u.nm,
-    max_lambda=600 * u.nm,
-    pix_type=PixelShape.HEXAGON,
-):
+    mirror_radius: u.Quantity,
+    hole_radius: u.Quantity,
+    impact_parameter: u.Quantity,
+    phi: u.Quantity,
+    center_x: u.Quantity,
+    center_y: u.Quantity,
+    radius: u.Quantity,
+    ring_width: u.Quantity,
+    pixel_x: u.Quantity,
+    pixel_y: u.Quantity,
+    pixel_diameter: u.Quantity,
+    oversampling: int = 3,
+    min_lambda: u.Quantity = 300 * u.nm,
+    max_lambda: u.Quantity = 600 * u.nm,
+    pix_type: PixelShape = PixelShape.HEXAGON,
+) -> np.ndarray:
     """
     Predict muon ring image from given parameters.
 
     Parameters
     ----------
-    mirror_radius : astropy.units.Quantity
+    mirror_radius
         Outer radius of the reflector.
-    hole_radius : astropy.units.Quantity
+    hole_radius
         Radius of the central opening. Use zero with a length unit for a
         reflector without a central opening.
-    impact_parameter : quantity[length]
+    impact_parameter
         Distance of the muon impact point from the reflector center.
-    phi : astropy.units.Quantity
+        Use units of length.
+    phi
         Angular phase of the light profile, corresponding to the azimuth of
         maximum light intensity around the ring.
-    center_x : quantity[angle]
+    center_x
         Field-of-view longitude of the ring center in the telescope frame.
-    center_y : quantity[angle]
+    center_y
         Field-of-view latitude of the ring center in the telescope frame.
-    radius : quantity[angle]
+    radius
         Radius of muon ring in telescope frame
-    ring_width : quantity[angle]
+        Use units of angle.
+    ring_width
         Gaussian width of muon ring
-    pixel_x : quantity[angle]
+        Use units of angle.
+    pixel_x
         Per-pixel field-of-view longitude in the telescope frame.
-    pixel_y : quantity[angle]
+    pixel_y
         Per-pixel field-of-view latitude in the telescope frame.
-    pixel_diameter : astropy.units.Quantity
+    pixel_diameter
         Angular width of a pixel, used to integrate the ring signal over a
         pixel and to set the angular sampling of the light profile.
-    oversampling : int, optional
+    oversampling
         Number of azimuthal samples per pixel width used to build and smooth
         the light profile.
-    min_lambda : astropy.units.Quantity, optional
+    min_lambda
         Lower wavelength limit for integrating the Cherenkov emission.
-    max_lambda : astropy.units.Quantity, optional
+    max_lambda
         Upper wavelength limit for integrating the Cherenkov emission.
-    pix_type : PixelShape, optional
+    pix_type
         Pixel shape used for the area correction. Supports hexagonal, square,
         and circular pixels.
 
@@ -593,7 +612,7 @@ class MuonIntensityFitter(TelescopeComponent):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray supplying the camera geometry and optics for predicting the muon-ring
         signal in each pixel.
     **kwargs
@@ -630,7 +649,7 @@ class MuonIntensityFitter(TelescopeComponent):
         help="Oversampling for the line integration", default_value=3
     ).tag(config=True)
 
-    def __init__(self, subarray, **kwargs):
+    def __init__(self, subarray: "SubarrayDescription", **kwargs: Any) -> None:
         if Minuit is None:
             raise OptionalDependencyMissing("iminuit") from None
 
@@ -640,7 +659,16 @@ class MuonIntensityFitter(TelescopeComponent):
             for tel_id, tel in subarray.tel.items()
         }
 
-    def __call__(self, tel_id, center_x, center_y, radius, image, pedestal, mask=None):
+    def __call__(
+        self,
+        tel_id: int,
+        center_x: u.Quantity,
+        center_y: u.Quantity,
+        radius: u.Quantity,
+        image: np.ndarray,
+        pedestal: np.ndarray,
+        mask: NDArray[np.bool_] | None = None,
+    ) -> MuonEfficiencyContainer:
         """
         Fit optical efficiency and ring width from a muon image.
 
@@ -649,19 +677,19 @@ class MuonIntensityFitter(TelescopeComponent):
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope ID used to select its optics, geometry, and fit settings.
-        center_x : astropy.units.Quantity
+        center_x
             Initial guess for the ring center longitude in the telescope frame.
-        center_y : astropy.units.Quantity
+        center_y
             Initial guess for the ring center latitude in the telescope frame.
-        radius : astropy.units.Quantity
+        radius
             Initial guess for the angular radius of the ring.
-        image : ndarray
+        image
             Integrated charge for each camera pixel.
-        pedestal : ndarray
+        pedestal
             Pedestal standard deviation for each pixel, in the same units as image.
-        mask : ndarray of bool or None, optional
+        mask
             Pixels to include in the fit. If None, use all pixels.
 
         Returns

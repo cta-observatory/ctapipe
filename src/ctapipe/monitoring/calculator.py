@@ -5,8 +5,13 @@ The ``PixelStatisticsCalculator`` combines configured aggregators to produce the
 monitoring data.
 """
 
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 from astropy.table import Table, vstack
+from traitlets.config import Config
+
+from ctapipe.core.component import Component
 
 from ..core import TelescopeComponent
 from ..core.traits import (
@@ -19,6 +24,10 @@ from ..core.traits import (
 )
 from .aggregator import BaseAggregator
 from .outlier import OutlierDetector
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 __all__ = [
     "PixelStatisticsCalculator",
@@ -40,12 +49,12 @@ class PixelStatisticsCalculator(TelescopeComponent):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray used to select the statistics aggregator for each telescope and
         configure the outlier detectors.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -80,11 +89,11 @@ class PixelStatisticsCalculator(TelescopeComponent):
 
     def __init__(
         self,
-        subarray,
-        config=None,
-        parent=None,
-        **kwargs,
-    ):
+        subarray: "SubarrayDescription",
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Set up pixel-statistics aggregators and optional outlier detectors.
 
@@ -93,12 +102,12 @@ class PixelStatisticsCalculator(TelescopeComponent):
 
         Parameters
         ----------
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             Telescope descriptions used to resolve telescope-dependent settings
             and initialize the outlier detectors.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration. Mutually exclusive with
             ``config``.
         **kwargs
@@ -138,10 +147,10 @@ class PixelStatisticsCalculator(TelescopeComponent):
 
     def first_pass(
         self,
-        table,
-        tel_id,
-        masked_pixels_of_sample=None,
-        col_name="image",
+        table: Table,
+        tel_id: int,
+        masked_pixels_of_sample: np.ndarray | None = None,
+        col_name: str = "image",
     ) -> Table:
         """
         Calculate the monitoring data for a given set of events with non-overlapping aggregation chunks.
@@ -154,14 +163,14 @@ class PixelStatisticsCalculator(TelescopeComponent):
 
         Parameters
         ----------
-        table : astropy.table.Table
+        table
             DL1-like table with images of shape (n_images, n_channels, n_pixels), event IDs and
             timestamps of shape (n_images, )
-        tel_id : int
+        tel_id
             Telescope ID for which the calibration is being performed
-        masked_pixels_of_sample : ndarray, optional
+        masked_pixels_of_sample
             Boolean array of masked pixels of shape (n_channels, n_pixels) that are not available for processing
-        col_name : str
+        col_name
             Column name in the table from which the statistics will be aggregated
 
         Returns
@@ -198,11 +207,11 @@ class PixelStatisticsCalculator(TelescopeComponent):
 
     def second_pass(
         self,
-        table,
-        valid_chunks,
-        tel_id,
-        masked_elements_of_sample=None,
-        col_name="image",
+        table: Table,
+        valid_chunks: np.ndarray,
+        tel_id: int,
+        masked_elements_of_sample: np.ndarray | None = None,
+        col_name: str = "image",
     ) -> Table | None:
         """
         Conduct a second pass over the data to refine the statistics or histograms in regions with a high percentage of faulty pixels.
@@ -214,17 +223,17 @@ class PixelStatisticsCalculator(TelescopeComponent):
 
         Parameters
         ----------
-        table : astropy.table.Table
+        table
             DL1-like table with images of shape (n_images, n_channels, n_pixels), event IDs and timestamps of shape (n_images, ).
-        valid_chunks : ndarray
+        valid_chunks
             Boolean array indicating the validity of each chunk from the first pass.
             Note: This boolean array can be a ``logical_and`` from multiple first passes of different calibration events.
-        tel_id : int
+        tel_id
             Telescope ID for which the calibration is being performed.
-        masked_elements_of_sample : ndarray, optional
+        masked_elements_of_sample
             Boolean mask of unavailable elements. For camera images it has shape
             ``(n_channels, n_pixels)``.
-        col_name : str
+        col_name
             Column name in the table from which the statistics will be aggregated.
 
         Returns

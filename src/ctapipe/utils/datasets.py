@@ -14,8 +14,9 @@ import os
 import re
 from functools import partial
 from importlib.resources import files
+from importlib.resources.abc import Traversable
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from astropy.table import Table
@@ -46,7 +47,7 @@ __all__ = [
 DEFAULT_URL = "https://minio-cta.zeuthen.desy.de/dpps-testdata-public/data/ctapipe-test-data/v1.1.0/"
 
 
-def get_default_url():
+def get_default_url() -> str:
     """Get the default download url for datasets
 
     First tries to look-up CTAPIPE_DATASET_URL and then falls
@@ -55,15 +56,17 @@ def get_default_url():
     return os.getenv("CTAPIPE_DATASET_URL", DEFAULT_URL)
 
 
-def get_searchpath_dirs(searchpath=None, url=None):
+def get_searchpath_dirs(
+    searchpath: str | None = None, url: str | None = None
+) -> list[Path]:
     """Returns a list of dirs in specified searchpath
 
     Parameters
     ----------
-    searchpath : str or None, optional
+    searchpath
         Colon-separated directory list, with environment-variable expansion. None uses
         ``CTAPIPE_SVC_PATH``.
-    url : str or None, optional
+    url
         Dataset server base URL identifying the cache directory to append. None uses the
         configured default URL.
     """
@@ -82,11 +85,11 @@ def get_searchpath_dirs(searchpath=None, url=None):
 
 
 def find_all_matching_datasets(
-    pattern,
-    searchpath=None,
-    regexp_group=None,
-    url=None,
-):
+    pattern: str,
+    searchpath: str | None = None,
+    regexp_group: int | None = None,
+    url: str | None = None,
+) -> list[Path] | list[str]:
     """
     Find matching dataset names in the configured search locations.
 
@@ -96,13 +99,13 @@ def find_all_matching_datasets(
 
     Parameters
     ----------
-    pattern : str
+    pattern
         Regular expression matched against each entry name from the start.
-    searchpath : str or None
+    searchpath
         Colon-separated directories to search before the cache.
-    regexp_group : int or None
+    regexp_group
         Capture group to return instead of each matching path.
-    url : str or None
+    url
         Dataset server URL used to locate the cache. Defaults to the configured URL.
 
     Returns
@@ -134,17 +137,19 @@ def find_all_matching_datasets(
     return list(results)
 
 
-def find_in_path(filename, searchpath, url=None):
+def find_in_path(
+    filename: str | os.PathLike[str], searchpath: str | None, url: str | None = None
+) -> Path | None:
     """
     Search in searchpath for filename, returning full path.
 
     Parameters
     ----------
-    filename : str or path-like
+    filename
         filename to find
-    searchpath : str or None
+    searchpath
         Colon-separated directories to search. None uses ``CTAPIPE_SVC_PATH``.
-    url : str or None, optional
+    url
         Dataset server base URL used to locate the local download cache.
         None uses the configured default URL.
 
@@ -165,7 +170,7 @@ def find_in_path(filename, searchpath, url=None):
     return None
 
 
-def get_dataset_path(filename, url=None):
+def get_dataset_path(filename: str, url: str | None = None) -> Path:
     """
     Find the full path to a named ctapipe dataset.
 
@@ -177,9 +182,9 @@ def get_dataset_path(filename, url=None):
 
     Parameters
     ----------
-    filename : str
+    filename
         name of dataset to fetch
-    url : str or None, optional
+    url
         Base URL used for downloading the dataset and locating its local cache.
         None uses the configured default URL.
 
@@ -212,21 +217,23 @@ def get_dataset_path(filename, url=None):
     )
 
 
-def try_filetypes(basename, role, file_types, url=None, **kwargs):
+def try_filetypes(
+    basename: str, role: str, file_types: dict, url: str | None = None, **kwargs: Any
+) -> Table:
     """
     Load a dataset as an Astropy table using the available file type.
 
     Parameters
     ----------
-    basename : str
+    basename
         base-name (without extension) of the dataset
-    role : str
+    role
         Provenance role. It should be set to the CTA data hierarchy name when
         possible (e.g. dl1.sub.svc.arraylayout). This will be recorded in the
         provenance system.
-    file_types : dict
+    file_types
         Mapping of file extensions to readers.
-    url : str
+    url
         URL where the dataset is stored.
     **kwargs
         extra arguments to pass to Table.read()
@@ -276,15 +283,15 @@ def try_filetypes(basename, role, file_types, url=None, **kwargs):
     )
 
 
-def get_table_dataset(table_name, role="resource", **kwargs):
+def get_table_dataset(table_name: str, role: str = "resource", **kwargs: Any) -> Table:
     """
     Get a tabular dataset as an `astropy.table.Table` object
 
     Parameters
     ----------
-    table_name : str
+    table_name
         base name of table, without file extension
-    role : str
+    role
         should be set to the CTA data hierarchy name when possible (e.g.
         dl1.sub.svc.arraylayout). This will be recorded in the provenance
         system.
@@ -307,15 +314,17 @@ def get_table_dataset(table_name, role="resource", **kwargs):
     return try_filetypes(table_name, role, table_types, **kwargs)
 
 
-def get_structured_dataset(basename, role="resource", **kwargs):
+def get_structured_dataset(
+    basename: str, role: str = "resource", **kwargs: Any
+) -> dict:
     """
     Find and return a YAML or JSON dataset as a dictionary
 
     Parameters
     ----------
-    basename : str
+    basename
         base-name (without extension) of the dataset
-    role : str
+    role
         provenence role
     **kwargs
         Keyword arguments forwarded to the loader for the selected file format.
@@ -340,12 +349,12 @@ def get_structured_dataset(basename, role="resource", **kwargs):
     return try_filetypes(basename, role, structured_types, **kwargs)
 
 
-def resource_file(filename):
+def resource_file(filename: str | os.PathLike[str]) -> Traversable:
     """Get the absolute path of ctapipe resource files.
 
     Parameters
     ----------
-    filename : str or path-like
+    filename
         Name or relative path of a file in the package's resource directory.
     """
     return files("ctapipe").joinpath("resources", filename)
@@ -361,7 +370,7 @@ def get_file_type(
 
     Parameters
     ----------
-    path : str or pathlib.Path
+    path
         File whose leading bytes are inspected to determine the format.
     """
     path = Path(path)

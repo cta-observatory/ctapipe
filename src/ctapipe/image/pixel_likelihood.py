@@ -52,7 +52,12 @@ class PixelLikelihoodError(RuntimeError):
     pass
 
 
-def neg_log_likelihood_approx(image, prediction, spe_width, pedestal):
+def neg_log_likelihood_approx(
+    image: np.ndarray,
+    prediction: np.ndarray,
+    spe_width: np.ndarray,
+    pedestal: np.ndarray,
+) -> np.ndarray:
     r"""Calculate negative log likelihood for telescope.
 
     Gaussian approximation from :cite:p:`denaurois2009`, p. 22 (equation between (24) and (25)).
@@ -81,13 +86,13 @@ def neg_log_likelihood_approx(image, prediction, spe_width, pedestal):
 
     Parameters
     ----------
-    image : ndarray
+    image
         Pixel amplitudes from image (:math:`s`).
-    prediction : ndarray
+    prediction
         Predicted pixel amplitudes from model (:math:`μ`).
-    spe_width : ndarray
+    spe_width
         Width of single p.e. peak (:math:`σ_γ`).
-    pedestal : ndarray
+    pedestal
         Width of pedestal (:math:`σ_p`).
 
     Returns
@@ -101,8 +106,12 @@ def neg_log_likelihood_approx(image, prediction, spe_width, pedestal):
 
 
 def neg_log_likelihood_numeric(
-    image, prediction, spe_width, pedestal, confidence=0.999
-):
+    image: np.ndarray,
+    prediction: np.ndarray,
+    spe_width: np.ndarray,
+    pedestal: np.ndarray,
+    confidence: float = 0.999,
+) -> np.ndarray:
     """
     Compute the negative log likelihood by numerical integration.
 
@@ -110,17 +119,18 @@ def neg_log_likelihood_numeric(
 
     Parameters
     ----------
-    image : ndarray
+    image
         Pixel amplitudes from image (:math:`s`).
-    prediction : ndarray
+    prediction
         Predicted pixel amplitudes from model (:math:`μ`).
-    spe_width : ndarray
+    spe_width
         Width of single p.e. peak (:math:`σ_γ`).
-    pedestal : ndarray
+    pedestal
         Width of pedestal (:math:`σ_p`).
-    confidence : float, 0 < x < 1
+    confidence
         Upper end of Poisson confidence interval of maximum prediction.
         Determines upper end of poisson integration.
+        The value must be strictly between 0 and 1.
 
     Returns
     -------
@@ -150,7 +160,13 @@ def neg_log_likelihood_numeric(
     return -np.log(likelihood)
 
 
-def neg_log_likelihood(image, prediction, spe_width, pedestal, prediction_safety=20.0):
+def neg_log_likelihood(
+    image: np.ndarray,
+    prediction: np.ndarray,
+    spe_width: np.ndarray,
+    pedestal: np.ndarray,
+    prediction_safety: float = 20.0,
+) -> np.ndarray:
     """
     Compute the negative log likelihood for measured pixel signals.
 
@@ -159,15 +175,15 @@ def neg_log_likelihood(image, prediction, spe_width, pedestal, prediction_safety
 
     Parameters
     ----------
-    image : ndarray
+    image
         Pixel amplitudes from image (:math:`s`).
-    prediction : ndarray
+    prediction
         Predicted pixel amplitudes from model (:math:`μ`).
-    spe_width : ndarray
+    spe_width
         Width of single p.e. peak (:math:`σ_γ`).
-    pedestal : ndarray
+    pedestal
         Width of pedestal (:math:`σ_p`).
-    prediction_safety : float
+    prediction_safety
         Decision point to choose between poissonian likelihood
         and gaussian approximation.
 
@@ -197,18 +213,20 @@ def neg_log_likelihood(image, prediction, spe_width, pedestal, prediction_safety
     return neg_log_l
 
 
-def mean_poisson_likelihood_gaussian(prediction, spe_width, pedestal):
+def mean_poisson_likelihood_gaussian(
+    prediction: np.ndarray, spe_width: np.ndarray, pedestal: np.ndarray
+) -> np.ndarray:
     """Compute the mean of twice the negative log likelihood using a Gaussian.
 
     The result is used to calculate the goodness of fit.
 
     Parameters
     ----------
-    prediction : ndarray
+    prediction
         Predicted pixel amplitudes from model
-    spe_width : ndarray
+    spe_width
         Width of single p.e. distribution
-    pedestal : ndarray
+    pedestal
         Width of pedestal
 
     Returns
@@ -231,7 +249,9 @@ def _integral_poisson_likelihood_full(image, prediction, spe_width, ped):
     return 2 * like * np.exp(-like)
 
 
-def mean_poisson_likelihood_full(prediction, spe_width, ped):
+def mean_poisson_likelihood_full(
+    prediction: np.ndarray, spe_width: np.ndarray, ped: np.ndarray
+) -> np.ndarray:
     """
     Compute the mean of twice the negative log likelihood by integration.
 
@@ -240,11 +260,11 @@ def mean_poisson_likelihood_full(prediction, spe_width, ped):
 
     Parameters
     ----------
-    prediction : ndarray
+    prediction
         Predicted pixel amplitudes from model
-    spe_width : ndarray
+    spe_width
         Width of single p.e. distribution
-    ped : ndarray
+    ped
         Pedestal standard deviation per pixel, or a length-one array to use
         the same value for all pixels.
 
@@ -280,19 +300,24 @@ def mean_poisson_likelihood_full(prediction, spe_width, ped):
     return mean_like
 
 
-def chi_squared(image, prediction, pedestal, error_factor=2.9):
+def chi_squared(
+    image: np.ndarray,
+    prediction: np.ndarray,
+    pedestal: np.ndarray,
+    error_factor: float = 2.9,
+) -> np.ndarray:
     """
     Simple chi-squared statistic from Le Bohec et al 2008
 
     Parameters
     ----------
-    image : ndarray
+    image
         Pixel amplitudes from image (:math:`s`).
-    prediction : ndarray
+    prediction
         Predicted pixel amplitudes from model (:math:`μ`).
-    pedestal : ndarray
+    pedestal
         Width of pedestal (:math:`σ_p`).
-    error_factor : float
+    error_factor
         Ad-hoc error factor
 
     Returns

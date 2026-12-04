@@ -4,17 +4,20 @@ Classes and functions related to telescope Optics
 
 import logging
 from abc import abstractmethod
+from collections.abc import Iterable
 from enum import Enum, StrEnum, auto, unique
 from functools import cached_property
 from pathlib import Path
-from typing import override
+from typing import TYPE_CHECKING, Any, Self, override
 
 import astropy.units as u
 import numpy as np
 from astropy.table import QTable, Table
 from numpy.fft import fft2, fftshift
+from numpy.typing import ArrayLike
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.stats import laplace, laplace_asymmetric
+from traitlets.config import Config
 
 try:
     from zernike import RZern
@@ -22,7 +25,7 @@ except ModuleNotFoundError:
     RZern = None
 
 from ..coordinates import TelescopeFrame
-from ..core import TelescopeComponent
+from ..core import Component, TelescopeComponent
 from ..core.traits import (
     AstroQuantity,
     Float,
@@ -35,6 +38,10 @@ from ..exceptions import OptionalDependencyMissing
 from ..utils import get_table_dataset
 from ..utils.quantities import all_to_value
 from .warnings import warn_from_name
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 logger = logging.getLogger(__name__)
 
@@ -133,33 +140,37 @@ class MirrorDescription:
 
     Parameters
     ----------
-    mirror_id : array_like of int
+    mirror_id
         ID of the mirror each facet belongs to (e.g. 1 for the primary and
         2 for the secondary mirror of a dual-mirror telescope)
-    facet_id : array_like of int
+    facet_id
         ID of each facet, unique within its mirror
-    x : astropy.units.Quantity[length]
+    x
         x coordinate of the centre of each mirror facet
-    y : astropy.units.Quantity[length]
+        Use units of length.
+    y
         y coordinate of the centre of each mirror facet
-    z : astropy.units.Quantity[length]
+        Use units of length.
+    z
         z coordinate of the centre of each mirror facet
-    nx : array_like of float
+        Use units of length.
+    nx
         x component of the unit vector normal to each mirror facet
-    ny : array_like of float
+    ny
         y component of the unit vector normal to each mirror facet
-    nz : array_like of float
+    nz
         z component of the unit vector normal to each mirror facet
-    rotation_angle : astropy.units.Quantity[angle]
+    rotation_angle
         Roll of each facet about its front normal; zero for a pointy-top
         hexagon or an axis-parallel square
-    diameter : astropy.units.Quantity[length]
+        Use units of angle.
+    diameter
         Size of each facet: flat-to-flat distance for a hexagon, side length
         for a square, full diameter for a circle
-    mirror_shape : array_like of str or MirrorFacetShape
+    mirror_shape
         Shape of each mirror facet, either a `MirrorFacetShape` or its
         string value, case-insensitive (e.g. ``"HEXAGON"`` or ``"hexagon"``)
-    focal_length : astropy.units.Quantity[length]
+    focal_length
         Nominal spherical focal length of each facet; ``nan`` for aspheric
         surfaces
 
@@ -203,19 +214,19 @@ class MirrorDescription:
     )
     def __init__(
         self,
-        mirror_id,
-        facet_id,
-        x,
-        y,
-        z,
-        nx,
-        ny,
-        nz,
-        rotation_angle,
-        diameter,
-        mirror_shape,
-        focal_length,
-    ):
+        mirror_id: ArrayLike,
+        facet_id: ArrayLike,
+        x: u.Quantity,
+        y: u.Quantity,
+        z: u.Quantity,
+        nx: ArrayLike,
+        ny: ArrayLike,
+        nz: ArrayLike,
+        rotation_angle: u.Quantity,
+        diameter: u.Quantity,
+        mirror_shape: Iterable[str | MirrorFacetShape],
+        focal_length: u.Quantity,
+    ) -> None:
         self.mirror_id = mirror_id
         self.facet_id = facet_id
         self.x = x
@@ -303,32 +314,32 @@ class OpticsDescription:
 
     Parameters
     ----------
-    name : str
+    name
         Name of this optical system
-    size_type : SizeType or str
+    size_type
         Telescope size class, such as ``LST``, ``MST``, or ``SST``.
-    n_mirrors : int
+    n_mirrors
         Number of mirrors, i. e. 2 for Schwarzschild-Couder else 1
-    equivalent_focal_length : astropy.units.Quantity[length]
+    equivalent_focal_length
         Equivalent focal-length of telescope, independent of which type of
         optics (as in the Monte-Carlo). This is the nominal focal length
         for single mirror telescopes and the equivalent focal length for dual
         mirror telescopes.
-    effective_focal_length : astropy.units.Quantity[length]
+    effective_focal_length
         The effective_focal_length is the focal length estimated from
         ray tracing to correct for coma aberration. It is thus not automatically
         available for all simulations, but only if it was set beforehand
         in the simtel configuration. This is the focal length that should be
         used for transforming from camera frame to telescope frame for all
         reconstruction tasks to correct for the mean aberration.
-    mirror_area : astropy.units.Quantity[area]
+    mirror_area
         total reflective surface area of the optical system (in m^2)
-    n_mirror_tiles : int
+    n_mirror_tiles
         number of mirror facets
-    reflector_shape : ReflectorShape or str
+    reflector_shape
         Optical design of the reflector, such as ``PARABOLIC`` or
         ``SCHWARZSCHILD_COUDER``.
-    mirror_description : MirrorDescription or None
+    mirror_description
         Optional description of the individual mirror facets of the reflector
 
     Raises
@@ -367,16 +378,16 @@ class OpticsDescription:
     )
     def __init__(
         self,
-        name,
-        size_type,
-        n_mirrors,
-        equivalent_focal_length,
-        effective_focal_length,
-        mirror_area,
-        n_mirror_tiles,
-        reflector_shape,
-        mirror_description=None,
-    ):
+        name: str,
+        size_type: SizeType | str,
+        n_mirrors: int,
+        equivalent_focal_length: u.Quantity,
+        effective_focal_length: u.Quantity,
+        mirror_area: u.Quantity,
+        n_mirror_tiles: int,
+        reflector_shape: ReflectorShape | str,
+        mirror_description: MirrorDescription | None = None,
+    ) -> None:
         self.name = name
         self.size_type = SizeType(size_type)
         self.reflector_shape = ReflectorShape(reflector_shape)
@@ -421,7 +432,7 @@ class OpticsDescription:
         return hash(self) == hash(other)
 
     @classmethod
-    def from_name(cls, name, optics_table="optics"):
+    def from_name(cls, name: str, optics_table: str = "optics") -> Self:
         """
         Construct an OpticsDescription from the name.
 
@@ -430,9 +441,9 @@ class OpticsDescription:
 
         Parameters
         ----------
-        name : str
+        name
             string representation of optics (MST, LST, SST-1M, SST-ASTRI,...)
-        optics_table : str
+        optics_table
             base filename of optics table if not 'optics.*'
 
 
@@ -475,7 +486,7 @@ class OpticsDescription:
         )
 
     @classmethod
-    def get_known_optics_names(cls, optics_table="optics"):
+    def get_known_optics_names(cls, optics_table: str | Table = "optics") -> np.ndarray:
         """
         List the optics descriptions available by name.
 
@@ -484,7 +495,7 @@ class OpticsDescription:
 
         Parameters
         ----------
-        optics_table : str or astropy Table
+        optics_table
             table where to read the optics description from. If a string, this is
             opened with `ctapipe.utils.get_table_dataset()`
         """
@@ -510,7 +521,7 @@ class OpticsDescription:
     def __str__(self):
         return self.name
 
-    def to_table(self):
+    def to_table(self) -> Table:
         """
         Convert this OpticsDescription to an astropy Table for writing to files.
 
@@ -556,7 +567,7 @@ class OpticsDescription:
         return table
 
     @classmethod
-    def from_table(cls, table: Table | str | Path, **kwargs):
+    def from_table(cls, table: Table | str | Path, **kwargs: Any) -> Self:
         """
         Create an OpticsDescription instance from an astropy Table.
 
@@ -567,7 +578,7 @@ class OpticsDescription:
 
         Parameters
         ----------
-        table : astropy.table.Table or str or pathlib.Path
+        table
             Optics table, or a file containing one, with version and telescope metadata.
         **kwargs
             Options forwarded to `astropy.table.Table.read` when opening a file.
@@ -639,7 +650,9 @@ class OpticsDescription:
             focal_length=table["focal_length"],
         )
 
-    def get_focal_length(self, focal_length_choice=FocalLengthKind.EFFECTIVE):
+    def get_focal_length(
+        self, focal_length_choice: FocalLengthKind | str = FocalLengthKind.EFFECTIVE
+    ) -> u.Quantity:
         """
         Get focal length for coordinate transformations.
 
@@ -655,7 +668,7 @@ class OpticsDescription:
 
         Parameters
         ----------
-        focal_length_choice : FocalLengthKind or str, optional
+        focal_length_choice
             Select the ray-traced effective or nominal equivalent focal length. Accepted
             string names are ``"effective"`` and ``"equivalent"``.
         """
@@ -691,21 +704,28 @@ class PSFModel(TelescopeComponent):
         lat0=u.deg,
     )
     @abstractmethod
-    def pdf(self, tel_id, lon, lat, lon0, lat0) -> np.ndarray:
+    def pdf(
+        self,
+        tel_id: int,
+        lon: u.Quantity,
+        lat: u.Quantity,
+        lon0: u.Quantity,
+        lat0: u.Quantity,
+    ) -> np.ndarray:
         """
         Calculates the value of the psf at a given location.
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             ID of the telescope for which the PSF is evaluated
-        lon : u.Quantity[angle]
+        lon
             longitude coordinate of the point on the focal plane where the psf is evaluated
-        lat : u.Quantity[angle]
+        lat
             latitude coordinate of the point on the focal plane where the psf is evaluated
-        lon0 : u.Quantity[angle]
+        lon0
             longitude coordinate of the point source on the focal plane
-        lat0 : u.Quantity[angle]
+        lat0
             latitude coordinate of the point source on the focal plane
 
         Returns
@@ -752,11 +772,11 @@ class ComaPSFModel(PSFModel):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray supplying the cameras and their angular pixel widths.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration, including the telescope-dependent coma model parameters.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging. Mutually
         exclusive with ``config``.
     **kwargs
@@ -845,16 +865,22 @@ class ComaPSFModel(PSFModel):
         help=r"Offset controlling width :math:`S_\phi` at large distance from the optical axis (:math:`a_3`)",
     ).tag(config=True)
 
-    def __init__(self, subarray, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        subarray: "SubarrayDescription",
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """Initialize the coma model and check its required configuration.
 
         Parameters
         ----------
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             Subarray supplying the cameras and their angular pixel widths.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration, including the telescope-dependent coma model parameters.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration and logging.
             Mutually exclusive with ``config``.
         **kwargs
@@ -924,7 +950,14 @@ class ComaPSFModel(PSFModel):
         lon0=u.deg,
         lat0=u.deg,
     )
-    def pdf(self, tel_id, lon, lat, lon0, lat0):
+    def pdf(
+        self,
+        tel_id: int,
+        lon: u.Quantity,
+        lat: u.Quantity,
+        lon0: u.Quantity,
+        lat0: u.Quantity,
+    ) -> np.ndarray:
         # Convert all inputs to degrees for the calculations
         lon, lat, lon0, lat0 = all_to_value(lon, lat, lon0, lat0, unit=u.deg)
 
@@ -999,12 +1032,12 @@ class ZernikePSFModel(PSFModel):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray used to resolve telescope-dependent wavefront coefficients and pupil
         sampling settings.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -1154,17 +1187,23 @@ class ZernikePSFModel(PSFModel):
         help="Quadratic astigmatism growth",
     ).tag(config=True)
 
-    def __init__(self, subarray, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        subarray: "SubarrayDescription",
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """Initialize the wavefront PSF model and check that zernike is installed.
 
         Parameters
         ----------
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             Subarray used to resolve telescope-dependent wavefront coefficients and
             pupil sampling settings.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration and logging.
             Mutually exclusive with ``config``.
         **kwargs
@@ -1351,7 +1390,14 @@ class ZernikePSFModel(PSFModel):
         lon0=u.deg,
         lat0=u.deg,
     )
-    def pdf(self, tel_id, lon, lat, lon0, lat0):
+    def pdf(
+        self,
+        tel_id: int,
+        lon: u.Quantity,
+        lat: u.Quantity,
+        lon0: u.Quantity,
+        lat0: u.Quantity,
+    ) -> float | np.ndarray:
         dx = np.asarray((lon - lon0).to_value(u.deg))
         dy = np.asarray((lat - lat0).to_value(u.deg))
         input_shape = dx.shape

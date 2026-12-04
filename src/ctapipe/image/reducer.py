@@ -3,12 +3,15 @@ Algorithms for the data volume reduction.
 """
 
 from abc import abstractmethod
-from typing import override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
+from numpy.typing import NDArray
+from traitlets.config import Config
 
 from ctapipe.containers import TelescopeDL1Container
 from ctapipe.core import TelescopeComponent
+from ctapipe.core.component import Component
 from ctapipe.core.traits import (
     BoolTelescopeParameter,
     ComponentName,
@@ -19,6 +22,11 @@ from ctapipe.image import TailcutsImageCleaner
 from ctapipe.image.cleaning import dilate
 from ctapipe.image.extractor import ImageExtractor
 
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
+    from ctapipe.image.cleaning import ImageCleaner
+    from ctapipe.instrument.subarray import SubarrayDescription
+
 __all__ = ["DataVolumeReducer", "NullDataVolumeReducer", "TailCutsDataVolumeReducer"]
 
 
@@ -28,12 +36,12 @@ class DataVolumeReducer(TelescopeComponent):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray used to resolve telescope-dependent reduction settings and supply
         camera geometry to reducers that need it.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -41,17 +49,23 @@ class DataVolumeReducer(TelescopeComponent):
         defined by the concrete implementation.
     """
 
-    def __init__(self, subarray, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        subarray: "SubarrayDescription",
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Initialize the reducer's telescope-dependent configuration.
 
         Parameters
         ----------
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             Telescope and camera descriptions used when selecting pixels.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration. Mutually exclusive with
             ``config``.
         **kwargs
@@ -60,19 +74,24 @@ class DataVolumeReducer(TelescopeComponent):
         self.subarray = subarray
         super().__init__(config=config, parent=parent, subarray=subarray, **kwargs)
 
-    def __call__(self, waveforms, tel_id=None, selected_gain_channel=None):
+    def __call__(
+        self,
+        waveforms: np.ndarray,
+        tel_id: int | None = None,
+        selected_gain_channel: np.ndarray | None = None,
+    ) -> np.ndarray:
         """
         Call the relevant functions to perform data volume reduction on the waveforms.
 
         Parameters
         ----------
-        waveforms : ndarray
+        waveforms
             Waveforms stored in a numpy array of shape
             (n_pix, n_samples).
-        tel_id : int
+        tel_id
             The telescope id. Required for the 'image_extractor' and
             'camera.geometry' in 'TailCutsDataVolumeReducer'.
-        selected_gain_channel : ndarray
+        selected_gain_channel
             The channel selected in the gain selection, per pixel. Required for
             the 'image_extractor' in 'TailCutsDataVolumeReducer'.
             extraction.
@@ -88,7 +107,12 @@ class DataVolumeReducer(TelescopeComponent):
         return mask
 
     @abstractmethod
-    def select_pixels(self, waveforms, tel_id=None, selected_gain_channel=None):
+    def select_pixels(
+        self,
+        waveforms: np.ndarray,
+        tel_id: int | None = None,
+        selected_gain_channel: np.ndarray | None = None,
+    ) -> np.ndarray:
         """
         Abstract method to be defined by a DataVolumeReducer subclass.
 
@@ -96,13 +120,13 @@ class DataVolumeReducer(TelescopeComponent):
 
         Parameters
         ----------
-        waveforms : ndarray
+        waveforms
             Waveforms stored in a numpy array of shape
             (n_pix, n_samples).
-        tel_id : int
+        tel_id
             The telescope id. Required for the 'image_extractor' and
             'camera.geometry' in 'TailCutsDataVolumeReducer'.
-        selected_gain_channel : ndarray
+        selected_gain_channel
             The channel selected in the gain selection, per pixel. Required for
             the 'image_extractor' in 'TailCutsDataVolumeReducer'.
 
@@ -119,7 +143,12 @@ class NullDataVolumeReducer(DataVolumeReducer):
     """
 
     @override
-    def select_pixels(self, waveforms, tel_id=None, selected_gain_channel=None):
+    def select_pixels(
+        self,
+        waveforms: np.ndarray,
+        tel_id: int | None = None,
+        selected_gain_channel: NDArray[np.integer] | None = None,
+    ) -> NDArray[np.bool_]:
         n_pixels = waveforms.shape[-2]
         return np.ones(n_pixels, dtype=bool)
 
@@ -135,18 +164,18 @@ class TailCutsDataVolumeReducer(DataVolumeReducer):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray supplying camera geometry and telescope-dependent cleaning and
         extraction settings.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
-    cleaner : ImageCleaner or None, optional
+    cleaner
         Preconstructed image cleaner. With None, use a
         `~ctapipe.image.TailcutsImageCleaner`.
-    image_extractor : ImageExtractor or None, optional
+    image_extractor
         Preconstructed extractor used for all telescopes. With None, use the configured
         ``image_extractor_type``.
     **kwargs
@@ -181,28 +210,28 @@ class TailCutsDataVolumeReducer(DataVolumeReducer):
 
     def __init__(
         self,
-        subarray,
-        config=None,
-        parent=None,
-        cleaner=None,
-        image_extractor=None,
-        **kwargs,
-    ):
+        subarray: "SubarrayDescription",
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        cleaner: "ImageCleaner | None" = None,
+        image_extractor: ImageExtractor | None = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Configure charge extraction and tail-cuts pixel selection.
 
         Parameters
         ----------
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             Telescope and camera descriptions used by the cleaner and extractors.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration. Mutually exclusive with
             ``config``.
-        cleaner : ctapipe.image.ImageCleaner or None, optional
+        cleaner
             Preconfigured cleaner. If None, create a TailcutsImageCleaner.
-        image_extractor : ctapipe.image.ImageExtractor or None, optional
+        image_extractor
             Preconfigured charge extractor to use for all telescopes. If None,
             create the extractors selected by ``image_extractor_type``.
         **kwargs
@@ -227,7 +256,12 @@ class TailCutsDataVolumeReducer(DataVolumeReducer):
             self.image_extractors[name] = image_extractor
 
     @override
-    def select_pixels(self, waveforms, tel_id, selected_gain_channel=None):
+    def select_pixels(
+        self,
+        waveforms: np.ndarray,
+        tel_id: int,
+        selected_gain_channel: NDArray[np.integer] | None = None,
+    ) -> NDArray[np.bool_]:
         camera_geom = self.subarray.tel[tel_id].camera.geometry
         # Pulse-integrate waveforms
         extractor = self.image_extractors[self.image_extractor_type.tel[tel_id]]

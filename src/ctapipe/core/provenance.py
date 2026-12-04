@@ -13,6 +13,7 @@ import sys
 import uuid
 import warnings
 from collections import UserList
+from collections.abc import Iterator
 from contextlib import contextmanager
 from enum import Enum
 from functools import cache
@@ -21,6 +22,7 @@ from importlib.metadata import Distribution, distributions
 from os.path import abspath
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import astropy.units as u
 import psutil
@@ -142,7 +144,7 @@ def get_distribution_of_module(module: ModuleType | str):
     raise ValueError(f"Could not find a distribution for module: {module}")
 
 
-def get_module_version(name):
+def get_module_version(name: str) -> str:
     """
     Get the version of a python *module*, something you can import.
 
@@ -152,7 +154,7 @@ def get_module_version(name):
 
     Parameters
     ----------
-    name : str
+    name
         Importable module name to query for its version.
     """
     # we try first with module.__version__
@@ -344,16 +346,18 @@ class Provenance(metaclass=Singleton):
     activities could easily be implemented if necessary)
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._activities = []  # stack of active activities
         self._finished_activities = []
 
-    def start_activity(self, activity_name=sys.executable):
+    def start_activity(
+        self, activity_name: str = sys.executable
+    ) -> _ActivityProvenance:
         """Push activity onto the stack
 
         Parameters
         ----------
-        activity_name : str, optional
+        activity_name
             Name to identify the new activity. Defaults to the Python executable path.
         """
         activity = _ActivityProvenance(activity_name)
@@ -371,18 +375,24 @@ class Provenance(metaclass=Singleton):
             return self.start_activity()
         return self.current_activity
 
-    def add_input_file(self, filename, role=None, add_meta=True, reference_meta=None):
+    def add_input_file(
+        self,
+        filename: str,
+        role: str | None = None,
+        add_meta: bool = True,
+        reference_meta: dict | None = None,
+    ) -> None:
         """Register an input to the current activity
 
         Parameters
         ----------
-        filename : str
+        filename
             name or url of file
-        role : str
+        role
             role this input file satisfies (optional)
-        add_meta : bool, optional
+        add_meta
             Try reading reference metadata from the input file when none is supplied.
-        reference_meta : dict or None, optional
+        reference_meta
             Reference metadata to record directly, in place of reading the file.
         """
         activity = self._get_current_or_start_activity()
@@ -398,17 +408,19 @@ class Provenance(metaclass=Singleton):
             activity.name,
         )
 
-    def add_output_file(self, filename, role=None, add_meta=True):
+    def add_output_file(
+        self, filename: str, role: str | None = None, add_meta: bool = True
+    ) -> None:
         """
         Register an output to the current activity
 
         Parameters
         ----------
-        filename : str
+        filename
             name or url of file
-        role : str
+        role
             role this output file satisfies (optional)
-        add_meta : bool, optional
+        add_meta
             Try reading reference metadata from the output file and recording it
             with the provenance entry.
 
@@ -421,13 +433,13 @@ class Provenance(metaclass=Singleton):
             activity.name,
         )
 
-    def add_config(self, config):
+    def add_config(self, config: dict) -> None:
         """
         Add configuration parameters to the current activity
 
         Parameters
         ----------
-        config : dict
+        config
             configuration parameters
         """
         activity = self._get_current_or_start_activity()
@@ -438,16 +450,21 @@ class Provenance(metaclass=Singleton):
             activity.name,
         )
 
-    def finish_activity(self, status="completed", exit_code=0, activity_name=None):
+    def finish_activity(
+        self,
+        status: str = "completed",
+        exit_code: int = 0,
+        activity_name: str | None = None,
+    ) -> None:
         """End the current activity
 
         Parameters
         ----------
-        status : str, optional
+        status
             Status label to store for the finished activity.
-        exit_code : int, optional
+        exit_code
             Exit code to record for the activity.
-        activity_name : str or None, optional
+        activity_name
             Expected name of the current activity. When supplied, it must match.
         """
         activity = self._activities.pop()
@@ -463,12 +480,12 @@ class Provenance(metaclass=Singleton):
         log.debug(f"finished activity: {activity.name}")
 
     @contextmanager
-    def activity(self, name):
+    def activity(self, name: str) -> Iterator[None]:
         """Context manager for activities
 
         Parameters
         ----------
-        name : str
+        name
             Name of the activity to start when entering the context.
         """
         self.start_activity(name)
@@ -476,23 +493,23 @@ class Provenance(metaclass=Singleton):
         self.finish_activity(name)
 
     @property
-    def current_activity(self):
+    def current_activity(self) -> _ActivityProvenance | None:
         """Return the most recently started active activity, or None."""
         if len(self._activities) == 0:
             return None
         return self._activities[-1]  # current activity is at the top of stack
 
     @property
-    def finished_activities(self):
+    def finished_activities(self) -> list[_ActivityProvenance]:
         """Return the list of finished activities in completion order."""
         return self._finished_activities
 
     @property
-    def provenance(self):
+    def provenance(self) -> list[dict[str, Any]]:
         """Returns provenence for full list of activities"""
         return [x.provenance for x in self._finished_activities]
 
-    def as_json(self, **kwargs):
+    def as_json(self, **kwargs: Any) -> str:
         """Serialize finished activity provenance as JSON.
 
         Parameters
@@ -504,16 +521,16 @@ class Provenance(metaclass=Singleton):
         return json.dumps(self.provenance, default=json_config_handler, **kwargs)
 
     @property
-    def active_activity_names(self):
+    def active_activity_names(self) -> list[str]:
         """Return the names of active activities in the order they were started."""
         return [x.name for x in self._activities]
 
     @property
-    def finished_activity_names(self):
+    def finished_activity_names(self) -> list[str]:
         """Return the names of finished activities in completion order."""
         return [x.name for x in self._finished_activities]
 
-    def clear(self):
+    def clear(self) -> None:
         """Remove all tracked activities"""
         self._activities = []
         self._finished_activities = []

@@ -14,7 +14,7 @@ import abc
 import warnings
 from dataclasses import dataclass
 from functools import partial
-from typing import override
+from typing import TYPE_CHECKING, Self, override
 
 import numpy as np
 from astropy import units as u
@@ -24,6 +24,10 @@ from scipy.interpolate import interp1d
 from ctapipe.exceptions import OptionalDependencyMissing
 
 from .compat import COPY_IF_NEEDED
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
 
 __all__ = [
     "AtmosphereDensityProfile",
@@ -61,7 +65,7 @@ class AtmosphereDensityProfile(abc.ABC):
 
         Parameters
         ----------
-        height : astropy.units.Quantity
+        height
             Altitude above sea level as a scalar or array with length units.
 
         Returns
@@ -80,7 +84,7 @@ class AtmosphereDensityProfile(abc.ABC):
 
         Parameters
         ----------
-        height : astropy.units.Quantity
+        height
             Lower integration limit, as altitude above sea level with length units.
 
         Returns
@@ -98,7 +102,7 @@ class AtmosphereDensityProfile(abc.ABC):
 
         Parameters
         ----------
-        overburden : astropy.units.Quantity
+        overburden
             Vertical column density, in units of mass per area.
 
         Returns
@@ -110,9 +114,9 @@ class AtmosphereDensityProfile(abc.ABC):
     def slant_depth_from_height(
         self,
         height: u.Quantity,
-        zenith_angle=0 * u.deg,
-        output_units=GRAMMAGE_UNIT,
-    ):
+        zenith_angle: u.Quantity = 0 * u.deg,
+        output_units: u.UnitBase = GRAMMAGE_UNIT,
+    ) -> u.Quantity:
         r"""Compute slant depth from a height and zenith angle.
 
         The integral runs from the starting height to infinity along the line of sight.
@@ -123,11 +127,12 @@ class AtmosphereDensityProfile(abc.ABC):
 
         Parameters
         ----------
-        height : u.Quantity["length"]
+        height
            height a.s.l. at which to start integral
-        zenith_angle : u.Quantity["angle"]
+            Use units of length.
+        zenith_angle
            zenith angle of observation
-        output_units : u.Unit
+        output_units
            unit to output (must be convertible to g/cm2)
 
         """
@@ -142,9 +147,9 @@ class AtmosphereDensityProfile(abc.ABC):
     def height_from_slant_depth(
         self,
         slant_depth: u.Quantity,
-        zenith_angle=0 * u.deg,
-        output_units=u.m,
-    ):
+        zenith_angle: u.Quantity = 0 * u.deg,
+        output_units: u.UnitBase = u.m,
+    ) -> u.Quantity:
         r"""Compute the height from slant depth and zenith angle.
 
         The result is altitude above sea level. The flat-Earth approximation emits a
@@ -152,11 +157,12 @@ class AtmosphereDensityProfile(abc.ABC):
 
         Parameters
         ----------
-        slant_depth : u.Quantity["grammage"]
+        slant_depth
            line-of-site distance from observer to point
-        zenith_angle : u.Quantity["angle"]
+            Use units of mass per unit area.
+        zenith_angle
            zenith angle of observation
-        output_units : u.Unit
+        output_units
            unit to output (must be convertible to m)
 
         """
@@ -170,7 +176,7 @@ class AtmosphereDensityProfile(abc.ABC):
             output_units
         )
 
-    def peek(self):
+    def peek(self) -> "tuple[Figure, Axes]":
         """
         Draw quick plot of profile
         """
@@ -220,7 +226,7 @@ class AtmosphereDensityProfile(abc.ABC):
         return fig, axis
 
     @classmethod
-    def from_table(cls, table: Table):
+    def from_table(cls, table: Table) -> "AtmosphereDensityProfile":
         """Deserialize a density profile from a table.
 
         The ``TAB_TYPE`` metadata selects the concrete profile class, and ``TAB_VER``
@@ -228,7 +234,7 @@ class AtmosphereDensityProfile(abc.ABC):
 
         Parameters
         ----------
-        table : astropy.table.Table
+        table
             Serialized profile with ``TAB_TYPE`` and ``TAB_VER`` metadata identifying
             the model and format version.
         """
@@ -281,7 +287,7 @@ class ExponentialAtmosphereDensityProfile(AtmosphereDensityProfile):
 
     @override
     @u.quantity_input(height=u.m)
-    def __call__(self, height) -> u.Quantity:
+    def __call__(self, height: u.Quantity) -> u.Quantity:
         return np.where(
             height >= 0 * u.m,
             self.scale_density * np.exp(-height / self.scale_height),
@@ -292,7 +298,7 @@ class ExponentialAtmosphereDensityProfile(AtmosphereDensityProfile):
     @u.quantity_input(height=u.m)
     def integral(
         self,
-        height,
+        height: u.Quantity,
     ) -> u.Quantity:
         return np.where(
             height >= 0 * u.m,
@@ -304,7 +310,7 @@ class ExponentialAtmosphereDensityProfile(AtmosphereDensityProfile):
 
     @override
     @u.quantity_input(overburden=u.g / u.cm**2)
-    def height_from_overburden(self, overburden) -> u.Quantity:
+    def height_from_overburden(self, overburden: u.Quantity) -> u.Quantity:
         return np.where(
             overburden <= self.scale_height * self.scale_density,
             -self.scale_height
@@ -338,7 +344,7 @@ class TableAtmosphereDensityProfile(AtmosphereDensityProfile):
 
     Parameters
     ----------
-    table : astropy.table.Table
+    table
         Samples with ``height`` above sea level, mass ``density``, and
         ``column_density`` in mass per unit area, all with units. Rows with
         negative heights or nonpositive densities are discarded. Cubic
@@ -356,7 +362,7 @@ class TableAtmosphereDensityProfile(AtmosphereDensityProfile):
         load a TableAtmosphereDensityProfile from a supported EventSource
     """
 
-    def __init__(self, table: Table):
+    def __init__(self, table: Table) -> None:
         """
         Initialize a density profile from tabulated atmospheric data.
 
@@ -366,7 +372,7 @@ class TableAtmosphereDensityProfile(AtmosphereDensityProfile):
 
         Parameters
         ----------
-        table : astropy.table.Table
+        table
             Table with ``height``, ``density``, and ``column_density`` columns
             carrying length, mass-density, and mass-per-area units, respectively.
 
@@ -413,19 +419,19 @@ class TableAtmosphereDensityProfile(AtmosphereDensityProfile):
 
     @override
     @u.quantity_input(height=u.m)
-    def __call__(self, height) -> u.Quantity:
+    def __call__(self, height: u.Quantity) -> u.Quantity:
         log_density = self._density_interp(height.to_value(u.km))
         return u.Quantity(10**log_density, DENSITY_UNIT, copy=COPY_IF_NEEDED)
 
     @override
     @u.quantity_input(height=u.m)
-    def integral(self, height) -> u.Quantity:
+    def integral(self, height: u.Quantity) -> u.Quantity:
         log_col_density = self._col_density_interp(height.to_value(u.km))
         return u.Quantity(10**log_col_density, GRAMMAGE_UNIT, copy=COPY_IF_NEEDED)
 
     @override
     @u.quantity_input(overburden=u.g / (u.cm * u.cm))
-    def height_from_overburden(self, overburden) -> u.Quantity:
+    def height_from_overburden(self, overburden: u.Quantity) -> u.Quantity:
         log_overburden = np.log10(overburden.to_value(GRAMMAGE_UNIT))
         return u.Quantity(
             self._height_interp(log_overburden), u.km, copy=COPY_IF_NEEDED
@@ -490,7 +496,7 @@ class FiveLayerAtmosphereDensityProfile(AtmosphereDensityProfile):
 
     Parameters
     ----------
-    table : astropy.table.Table
+    table
         Five rows in order of increasing layer boundary altitude. Supply ``height`` and
         ``c`` as lengths, and ``a`` and ``b`` as mass per unit area.
 
@@ -500,7 +506,7 @@ class FiveLayerAtmosphereDensityProfile(AtmosphereDensityProfile):
         A User’s Guide", 2021, Appendix F
     """
 
-    def __init__(self, table: Table):
+    def __init__(self, table: Table) -> None:
         self.table = QTable(table, copy=False)
 
         param_a = self.table["a"].to(GRAMMAGE_UNIT)
@@ -525,15 +531,15 @@ class FiveLayerAtmosphereDensityProfile(AtmosphereDensityProfile):
         self._d_funcs.insert(0, partial(_nan_func, unit=DENSITY_UNIT))
 
     @classmethod
-    def from_array(cls, array: np.ndarray, metadata: dict = None):
+    def from_array(cls, array: np.ndarray, metadata: dict | None = None) -> Self:
         """Construct from a 5x5 array as provided by eventio
 
         Parameters
         ----------
-        array : ndarray
+        array
             CORSIKA parameters of shape ``(5, 5)`` in ascending layer order. Columns are
             height in cm, a and b in g/cm², c in cm, and 1/c in inverse cm.
-        metadata : dict or None, optional
+        metadata
             Metadata to attach to the profile table. The constructor sets the format
             type and version.
         """
@@ -560,7 +566,7 @@ class FiveLayerAtmosphereDensityProfile(AtmosphereDensityProfile):
 
     @override
     @u.quantity_input(height=u.m)
-    def __call__(self, height) -> u.Quantity:
+    def __call__(self, height: u.Quantity) -> u.Quantity:
         which_func = np.digitize(height, self.table["height"])
         condlist = [which_func == i for i in range(6)]
         return u.Quantity(
@@ -574,7 +580,7 @@ class FiveLayerAtmosphereDensityProfile(AtmosphereDensityProfile):
 
     @override
     @u.quantity_input(height=u.m)
-    def integral(self, height) -> u.Quantity:
+    def integral(self, height: u.Quantity) -> u.Quantity:
         which_func = np.digitize(height, self.table["height"])
         condlist = [which_func == i for i in range(6)]
         return u.Quantity(
@@ -587,7 +593,7 @@ class FiveLayerAtmosphereDensityProfile(AtmosphereDensityProfile):
 
     @override
     @u.quantity_input(overburden=u.g / (u.cm * u.cm))
-    def height_from_overburden(self, overburden) -> u.Quantity:
+    def height_from_overburden(self, overburden: u.Quantity) -> u.Quantity:
         overburdens_at_heights = np.flip(self.integral(self.table["height"].to(u.km)))
         which_func = np.digitize(overburden, overburdens_at_heights)
         condlist = [which_func == i for i in range(6)]

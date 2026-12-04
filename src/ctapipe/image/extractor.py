@@ -25,19 +25,22 @@ __all__ = [
 from abc import abstractmethod
 from collections.abc import Callable
 from functools import lru_cache
-from typing import override
+from typing import TYPE_CHECKING, Any, override
 
 import astropy.units as u
 import numpy as np
 import numpy.typing as npt
 import scipy.stats
 from numba import float32, float64, guvectorize, int64, njit, prange
+from numpy.typing import NDArray
 from scipy.ndimage import convolve1d
 from traitlets import Bool, Int
+from traitlets.config import Config
 
 from ctapipe.containers import TelescopeDL1Container, VarianceType
 from ctapipe.coordinates import TelescopeFrame
 from ctapipe.core import TelescopeComponent
+from ctapipe.core.component import Component
 from ctapipe.core.traits import (
     BoolTelescopeParameter,
     ComponentName,
@@ -53,6 +56,10 @@ from .invalid_pixels import InvalidPixelHandler
 from .morphology import brightest_island, number_of_islands
 from .statistics import arg_n_largest
 from .timing import timing_parameters
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 
 @guvectorize(
@@ -216,26 +223,30 @@ def extract_sliding_window(waveforms, width, sampling_rate_ghz, sum_, peak_time)
 
 @njit(cache=not CTAPIPE_DISABLE_NUMBA_CACHE)
 def neighbor_average_maximum(
-    waveforms, neighbors_indices, neighbors_indptr, local_weight, broken_pixels
-):
+    waveforms: np.ndarray,
+    neighbors_indices: np.ndarray,
+    neighbors_indptr: np.ndarray,
+    local_weight: int,
+    broken_pixels: np.ndarray,
+) -> np.ndarray:
     """
     Obtain the average waveform built from the neighbors of each pixel
 
     Parameters
     ----------
-    waveforms : ndarray
+    waveforms
         Waveforms stored in a numpy array.
         Shape: (n_channels, n_pix, n_samples)
-    neighbors_indices : ndarray
+    neighbors_indices
         indices of a scipy csr sparse matrix of neighbors, i.e.
         ``ctapipe.instrument.CameraGeometry.neighbor_matrix_sparse.indices``.
-    neighbors_indptr : ndarray
+    neighbors_indptr
         indptr of a scipy csr sparse matrix of neighbors, i.e.
         ``ctapipe.instrument.CameraGeometry.neighbor_matrix_sparse.indptr``.
-    local_weight : int
+    local_weight
         Weight of the local pixel (0: peak from neighbors only,
         1: local pixel counts as much as any neighbor)
-    broken_pixels : ndarray
+    broken_pixels
         Mask of broken pixels. Broken pixels are ignored in the sum over the
         neighbors.
         Shape: (n_channels, n_pix)
@@ -268,7 +279,9 @@ def neighbor_average_maximum(
     return peak_pos
 
 
-def subtract_baseline(waveforms, baseline_start, baseline_end):
+def subtract_baseline(
+    waveforms: np.ndarray, baseline_start: int, baseline_end: int
+) -> np.ndarray:
     """
     Subtract a mean baseline from each waveform.
 
@@ -277,12 +290,12 @@ def subtract_baseline(waveforms, baseline_start, baseline_end):
 
     Parameters
     ----------
-    waveforms : ndarray
+    waveforms
         Waveforms stored in a numpy array.
         Shape: (n_channels, n_pix, n_samples)
-    baseline_start : int
+    baseline_start
         Sample where the baseline window starts
-    baseline_end : int
+    baseline_end
         Sample where the baseline window ends
 
     Returns
@@ -300,12 +313,12 @@ def subtract_baseline(waveforms, baseline_start, baseline_end):
 
 
 def integration_correction(
-    reference_pulse_shape,
-    reference_pulse_sample_width_ns,
-    sample_width_ns,
-    window_width,
-    window_shift,
-):
+    reference_pulse_shape: np.ndarray,
+    reference_pulse_sample_width_ns: float,
+    sample_width_ns: float,
+    window_width: int,
+    window_shift: int,
+) -> np.ndarray:
     """
     Obtain the correction for the integration window specified.
 
@@ -321,15 +334,15 @@ def integration_correction(
 
     Parameters
     ----------
-    reference_pulse_shape : ndarray
+    reference_pulse_shape
         Numpy array containing the pulse shape for each gain channel
-    reference_pulse_sample_width_ns : float
+    reference_pulse_sample_width_ns
         The width of the reference pulse sample time bin in ns
-    sample_width_ns : float
+    sample_width_ns
         The width of the waveform sample time bin in ns
-    window_width : int
+    window_width
         Width of the integration window (in units of n_samples)
-    window_shift : int
+    window_shift
         Shift to before the peak for the start of the integration window
         (in units of n_samples)
 
@@ -371,19 +384,25 @@ class ImageExtractor(TelescopeComponent):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Telescope settings and camera descriptions. Extractors use the
         sampling rate and may also use the reference pulse or pixel adjacency.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging. Mutually
         exclusive with ``config``.
     **kwargs
         Trait values that override the configuration.
     """
 
-    def __init__(self, subarray, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        subarray: "SubarrayDescription",
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(subarray=subarray, config=config, parent=parent, **kwargs)
 
         self.sampling_rate_ghz = {
@@ -427,22 +446,26 @@ class ImageExtractor(TelescopeComponent):
 
     @abstractmethod
     def __call__(
-        self, waveforms, tel_id, selected_gain_channel, broken_pixels
+        self,
+        waveforms: np.ndarray,
+        tel_id: int,
+        selected_gain_channel: np.ndarray | None,
+        broken_pixels: np.ndarray,
     ) -> TelescopeDL1Container:
         """
         Extract charge and pulse time from the waveforms.
 
         Parameters
         ----------
-        waveforms : ndarray
+        waveforms
             Waveforms stored in a numpy array of shape
             (n_channels, n_pix, n_samples).
-        tel_id : int
+        tel_id
             Telescope ID used to look up configuration and instrument properties.
-        selected_gain_channel : ndarray or None
+        selected_gain_channel
             Selected gain channel for each pixel, or None if no gain selection
             was applied. Used by some extractors for the integration correction.
-        broken_pixels : ndarray
+        broken_pixels
             Mask of broken pixels used for certain `ImageExtractor` types.
             Shape: (n_channels, n_pix), matching the waveform channel axis.
             For gain-selected waveforms, the mask must also be gain selected
@@ -462,7 +485,11 @@ class FullWaveformSum(ImageExtractor):
 
     @override
     def __call__(
-        self, waveforms, tel_id, selected_gain_channel, broken_pixels
+        self,
+        waveforms: np.ndarray,
+        tel_id: int,
+        selected_gain_channel: NDArray[np.integer] | None,
+        broken_pixels: NDArray[np.bool_],
     ) -> TelescopeDL1Container:
         charge, peak_time = extract_around_peak(
             waveforms, 0, waveforms.shape[-1], 0, self.sampling_rate_ghz[tel_id]
@@ -510,7 +537,11 @@ class FixedWindowSum(ImageExtractor):
 
     @override
     def __call__(
-        self, waveforms, tel_id, selected_gain_channel, broken_pixels
+        self,
+        waveforms: np.ndarray,
+        tel_id: int,
+        selected_gain_channel: NDArray[np.integer] | None,
+        broken_pixels: NDArray[np.bool_],
     ) -> TelescopeDL1Container:
         charge, peak_time = extract_around_peak(
             waveforms,
@@ -578,7 +609,11 @@ class GlobalPeakWindowSum(ImageExtractor):
 
     @override
     def __call__(
-        self, waveforms, tel_id, selected_gain_channel, broken_pixels
+        self,
+        waveforms: np.ndarray,
+        tel_id: int,
+        selected_gain_channel: NDArray[np.integer] | None,
+        broken_pixels: NDArray[np.bool_],
     ) -> TelescopeDL1Container:
         if self.pixel_fraction.tel[tel_id] == 1.0:
             # average over pixels then argmax over samples
@@ -650,7 +685,11 @@ class LocalPeakWindowSum(ImageExtractor):
 
     @override
     def __call__(
-        self, waveforms, tel_id, selected_gain_channel, broken_pixels
+        self,
+        waveforms: np.ndarray,
+        tel_id: int,
+        selected_gain_channel: NDArray[np.integer] | None,
+        broken_pixels: NDArray[np.bool_],
     ) -> TelescopeDL1Container:
         peak_index = waveforms.argmax(axis=-1).astype(np.int64)
         charge, peak_time = extract_around_peak(
@@ -717,7 +756,11 @@ class SlidingWindowMaxSum(ImageExtractor):
 
     @override
     def __call__(
-        self, waveforms, tel_id, selected_gain_channel, broken_pixels
+        self,
+        waveforms: np.ndarray,
+        tel_id: int,
+        selected_gain_channel: NDArray[np.integer] | None,
+        broken_pixels: NDArray[np.bool_],
     ) -> TelescopeDL1Container:
         charge, peak_time = extract_sliding_window(
             waveforms, self.window_width.tel[tel_id], self.sampling_rate_ghz[tel_id]
@@ -773,7 +816,11 @@ class NeighborPeakWindowSum(ImageExtractor):
 
     @override
     def __call__(
-        self, waveforms, tel_id, selected_gain_channel, broken_pixels
+        self,
+        waveforms: np.ndarray,
+        tel_id: int,
+        selected_gain_channel: NDArray[np.integer] | None,
+        broken_pixels: NDArray[np.bool_],
     ) -> TelescopeDL1Container:
         neighbors = self.subarray.tel[tel_id].camera.geometry.neighbor_matrix_sparse
 
@@ -816,7 +863,11 @@ class BaselineSubtractedNeighborPeakWindowSum(NeighborPeakWindowSum):
 
     @override
     def __call__(
-        self, waveforms, tel_id, selected_gain_channel, broken_pixels
+        self,
+        waveforms: np.ndarray,
+        tel_id: int,
+        selected_gain_channel: NDArray[np.integer] | None,
+        broken_pixels: NDArray[np.bool_],
     ) -> TelescopeDL1Container:
         baseline_corrected = subtract_baseline(
             waveforms, self.baseline_start, self.baseline_end
@@ -834,7 +885,7 @@ class TwoPassWindowSum(ImageExtractor):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray supplying the camera geometry and readout properties used for waveform
         integration and the time-gradient fit.
     **kwargs
@@ -901,7 +952,7 @@ class TwoPassWindowSum(ImageExtractor):
         allow_none=True,
     ).tag(config=True)
 
-    def __init__(self, subarray, **kwargs):
+    def __init__(self, subarray: "SubarrayDescription", **kwargs: Any) -> None:
         super().__init__(subarray=subarray, **kwargs)
         self.telescope_frame_geometries = {
             tel_id: telescope.camera.geometry.transform_to(TelescopeFrame)
@@ -1284,20 +1335,24 @@ class TwoPassWindowSum(ImageExtractor):
         return charge_2ndpass, pulse_time_2ndpass, True
 
     def __call__(
-        self, waveforms, tel_id, selected_gain_channel, broken_pixels
+        self,
+        waveforms: np.ndarray,
+        tel_id: int,
+        selected_gain_channel: np.ndarray,
+        broken_pixels: NDArray[np.bool_],
     ) -> TelescopeDL1Container:
         """
         Extract image charge and pulse times in two passes from gain-selected data.
 
         Parameters
         ----------
-        waveforms : ndarray
+        waveforms
             Waveforms of shape ``(1, n_pixels, n_samples)``.
-        tel_id : int
+        tel_id
             Telescope ID used to select the settings and camera geometry.
-        selected_gain_channel : ndarray
+        selected_gain_channel
             Selected gain channel for each pixel.
-        broken_pixels : ndarray of bool
+        broken_pixels
             Mask of unusable pixels with shape ``(1, n_pixels)``.
 
         Returns
@@ -1346,7 +1401,11 @@ class VarianceExtractor(ImageExtractor):
     """Calculate the variance over samples in each waveform."""
 
     def __call__(
-        self, waveforms, tel_id, selected_gain_channel, broken_pixels
+        self,
+        waveforms: np.ndarray,
+        tel_id: int,
+        selected_gain_channel: np.ndarray | None,
+        broken_pixels: NDArray[np.bool_],
     ) -> TelescopeDL1Container:
         """
         Compute the variance across waveform samples in each pixel and gain channel.
@@ -1356,13 +1415,13 @@ class VarianceExtractor(ImageExtractor):
 
         Parameters
         ----------
-        waveforms : ndarray
+        waveforms
             Waveforms of shape ``(n_channels, n_pixels, n_samples)``.
-        tel_id : int
+        tel_id
             Telescope ID.
-        selected_gain_channel : ndarray or None
+        selected_gain_channel
             Selected gain channel per pixel, if gain selection was applied.
-        broken_pixels : ndarray of bool
+        broken_pixels
             Mask of unusable pixels.
 
         Returns
@@ -1660,7 +1719,7 @@ class FlashCamExtractor(ImageExtractor):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray supplying the sampling rates, reference pulses, and pixel adjacency
         used for deconvolution and integration.
     **kwargs
@@ -1711,7 +1770,7 @@ class FlashCamExtractor(ImageExtractor):
         "in the leading edge centroid calculation",
     ).tag(config=True, min=0.0, max=1.0)
 
-    def __init__(self, subarray, **kwargs):
+    def __init__(self, subarray: "SubarrayDescription", **kwargs: Any) -> None:
         super().__init__(subarray=subarray, **kwargs)
 
         self.sampling_rate_ghz = {
@@ -1741,23 +1800,29 @@ class FlashCamExtractor(ImageExtractor):
         return self._deconvolution_parameters[tel_id]
 
     @staticmethod
-    def clip(x, lo=0.0, hi=np.inf):
+    def clip(
+        x: float | np.ndarray, lo: float = 0.0, hi: float = np.inf
+    ) -> float | np.ndarray:
         """Applies soft clipping to ±1 and then hard clipping to (lo, hi).
 
         Parameters
         ----------
-        x : float or ndarray
+        x
             Values to compress with ``x / (1 + abs(x))`` before clipping.
-        lo : float, optional
+        lo
             Lower bound applied to the compressed values.
-        hi : float, optional
+        hi
             Upper bound applied to the compressed values.
         """
         return np.clip(x / (1.0 + np.abs(x)), lo, hi)
 
     @override
     def __call__(
-        self, waveforms, tel_id, selected_gain_channel, broken_pixels
+        self,
+        waveforms: np.ndarray,
+        tel_id: int,
+        selected_gain_channel: NDArray[np.integer] | None,
+        broken_pixels: NDArray[np.bool_],
     ) -> TelescopeDL1Container:
         upsampling = self.upsampling.tel[tel_id]
         integration_window_width = self.window_width.tel[tel_id]

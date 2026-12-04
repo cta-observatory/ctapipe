@@ -5,18 +5,23 @@ The module provides `CameraCalibrator` and supporting routines for timing alignm
 waveform processing.
 """
 
+from typing import TYPE_CHECKING, Any
+
 import astropy.units as u
 import numpy as np
 from numba import float32, float64, guvectorize, int64
+from traitlets.config import Config
 
 from ctapipe.containers import (
     DL0CameraContainer,
     PixelStatus,
+    SubarrayEventContainer,
     TelescopeDL0Container,
     TelescopeDL1Container,
     TelescopeEventContainer,
 )
 from ctapipe.core import TelescopeComponent
+from ctapipe.core.component import Component
 from ctapipe.core.env import CTAPIPE_DISABLE_NUMBA_CACHE
 from ctapipe.core.traits import (
     BoolTelescopeParameter,
@@ -30,6 +35,10 @@ from ctapipe.image.extractor import ImageExtractor, VarianceExtractor
 from ctapipe.image.invalid_pixels import InvalidPixelHandler
 from ctapipe.image.reducer import DataVolumeReducer
 from ctapipe.utils.arrays import cached_arange
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 __all__ = ["CameraCalibrator"]
 
@@ -89,18 +98,18 @@ class CameraCalibrator(TelescopeComponent):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray supplying camera readouts and telescope-dependent extraction and
         calibration settings.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
-    image_extractor : ImageExtractor or None, optional
+    image_extractor
         Preconstructed extractor to use for every telescope. With None, use the
         configured ``image_extractor_type`` for each telescope.
-    data_volume_reducer : DataVolumeReducer or None, optional
+    data_volume_reducer
         Preconstructed waveform reducer. With None, instantiate the configured
         ``data_volume_reducer_type``.
     **kwargs
@@ -161,31 +170,31 @@ class CameraCalibrator(TelescopeComponent):
 
     def __init__(
         self,
-        subarray,
-        config=None,
-        parent=None,
-        image_extractor=None,
-        data_volume_reducer=None,
-        **kwargs,
-    ):
+        subarray: "SubarrayDescription",
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        image_extractor: ImageExtractor | None = None,
+        data_volume_reducer: DataVolumeReducer | None = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Configure the components used to calibrate camera events.
 
         Parameters
         ----------
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             Telescope and camera descriptions used for calibration and for
             resolving telescope-dependent settings.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration used to initialize trait values. Mutually exclusive with
             ``parent``.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration. Mutually exclusive with
             ``config``.
-        image_extractor : ctapipe.image.ImageExtractor or None, optional
+        image_extractor
             Preconfigured extractor to use for all telescopes. If None, create
             the extractors selected by ``image_extractor_type``.
-        data_volume_reducer : ctapipe.image.DataVolumeReducer or None, optional
+        data_volume_reducer
             Preconfigured reducer. If None, create the reducer selected by
             ``data_volume_reducer_type``.
         **kwargs
@@ -266,7 +275,7 @@ class CameraCalibrator(TelescopeComponent):
         else:
             return False
 
-    def r1_to_dl0(self, tel_event: TelescopeEventContainer):
+    def r1_to_dl0(self, tel_event: TelescopeEventContainer) -> None:
         """
         Reduce the waveform data volume for one telescope event.
 
@@ -275,7 +284,7 @@ class CameraCalibrator(TelescopeComponent):
 
         Parameters
         ----------
-        tel_event : TelescopeEventContainer
+        tel_event
             Telescope event with R1 waveforms. The DL0 camera data are updated in place.
         """
         tel_id = tel_event.index.tel_id
@@ -353,7 +362,7 @@ class CameraCalibrator(TelescopeComponent):
 
         return factor
 
-    def dl0_to_dl1(self, tel_event: TelescopeEventContainer):
+    def dl0_to_dl1(self, tel_event: TelescopeEventContainer) -> None:
         """
         Calibrate DL0 waveforms into a DL1 camera image for one telescope.
 
@@ -365,7 +374,7 @@ class CameraCalibrator(TelescopeComponent):
 
         Parameters
         ----------
-        tel_event : TelescopeEventContainer
+        tel_event
             Telescope event with DL0 camera data and monitoring information.
             The DL1 container is replaced in place.
         """
@@ -463,7 +472,7 @@ class CameraCalibrator(TelescopeComponent):
         # store the results in the event structure
         tel_event.dl1 = dl1
 
-    def __call__(self, event):
+    def __call__(self, event: SubarrayEventContainer) -> None:
         """
         Perform the full camera calibration from R1 to DL1.
 
@@ -473,18 +482,18 @@ class CameraCalibrator(TelescopeComponent):
 
         Parameters
         ----------
-        event : container
+        event
             A `~ctapipe.containers.SubarrayEventContainer` event container
         """
         for tel_event in event.tel.values():
             self.calibrate_tel_event(tel_event)
 
-    def calibrate_tel_event(self, tel_event):
+    def calibrate_tel_event(self, tel_event: TelescopeEventContainer) -> None:
         """Calibrate from R1 or existing DL0 waveforms to DL1.
 
         Parameters
         ----------
-        tel_event : TelescopeEventContainer
+        tel_event
             Telescope event with R1 or DL0 waveforms and calibration monitoring
             information. The method updates the DL0 data when R1 is present and writes
             the DL1 image in place.

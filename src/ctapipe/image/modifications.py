@@ -6,10 +6,14 @@ redistribute charge among neighboring pixels to simulate optical blurring.
 """
 
 from collections import defaultdict
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from numba import njit
 from traitlets import default
+from traitlets.config import Config
+
+from ctapipe.core.component import Component
 
 from ..containers import EventType, SubarrayEventContainer
 from ..core import TelescopeComponent
@@ -24,6 +28,9 @@ from ..core.traits import (
 from ..instrument import SubarrayDescription
 from ..io import EventSource
 from ..utils import EventTypeFilter
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = [
     "ImageModifier",
@@ -216,11 +223,11 @@ class WaveformModifier(TelescopeComponent):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray of the events to which the sampled noise waveforms will be added.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -269,10 +276,10 @@ class WaveformModifier(TelescopeComponent):
     def __init__(
         self,
         subarray: SubarrayDescription,
-        config=None,
-        parent=None,
-        **kwargs,
-    ):
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Prepare noise waveforms to add to simulated telescope events.
 
@@ -281,11 +288,11 @@ class WaveformModifier(TelescopeComponent):
 
         Parameters
         ----------
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             Subarray that will receive the noise waveforms.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration. Mutually exclusive with
             ``config``.
         **kwargs
@@ -330,7 +337,7 @@ class WaveformModifier(TelescopeComponent):
                 self.sample_pixels_independently,
             )
 
-    def read_nsb_database(self):
+    def read_nsb_database(self) -> dict[int, np.ndarray]:
         """
         Reads in R1 noise waveforms from an input file self.nsb_file
 
@@ -361,7 +368,7 @@ class WaveformModifier(TelescopeComponent):
 
         return nsb_database
 
-    def check_noise_statistics(self, nsb_database):
+    def check_noise_statistics(self, nsb_database: dict[int, np.ndarray]) -> bool:
         """
         Check that each telescope has enough night sky background events.
 
@@ -371,7 +378,7 @@ class WaveformModifier(TelescopeComponent):
 
         Parameters
         ----------
-        nsb_database : dict[int, ndarray]
+        nsb_database
             Noise waveforms keyed by telescope ID, each with shape
             ``(n_events, n_gains, n_pixels, n_samples)``.
 
@@ -396,7 +403,7 @@ class WaveformModifier(TelescopeComponent):
 
         return stats_ok
 
-    def zero_baseline(self, nsb_database):
+    def zero_baseline(self, nsb_database: dict[int, np.ndarray]) -> None:
         """
         Center the noise samples for each telescope and gain channel.
 
@@ -406,7 +413,7 @@ class WaveformModifier(TelescopeComponent):
 
         Parameters
         ----------
-        nsb_database : dict[int, ndarray]
+        nsb_database
             Noise waveforms keyed by telescope ID, each with shape
             ``(n_events, n_gains, n_pixels, n_samples)``.
         """
@@ -415,7 +422,7 @@ class WaveformModifier(TelescopeComponent):
                 mean = np.mean(nsb_database[tel_id][:, channel, :, :])
                 nsb_database[tel_id][:, channel, :, :] -= mean
 
-    def __call__(self, event: SubarrayEventContainer):
+    def __call__(self, event: SubarrayEventContainer) -> None:
         """
         Add sampled noise to an event's R1 waveforms in place.
 
@@ -425,7 +432,7 @@ class WaveformModifier(TelescopeComponent):
 
         Parameters
         ----------
-        event : ctapipe.containers.SubarrayEventContainer
+        event
             Event with R1 waveforms to modify for each telescope.
 
         Returns
@@ -471,12 +478,12 @@ class ImageModifier(TelescopeComponent):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray used to look up telescope-dependent settings and the pixel neighbours
         used in PSF smearing.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -507,8 +514,12 @@ class ImageModifier(TelescopeComponent):
     )
 
     def __init__(
-        self, subarray: SubarrayDescription, config=None, parent=None, **kwargs
-    ):
+        self,
+        subarray: SubarrayDescription,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Configure telescope-dependent image smearing and noise.
 
@@ -517,11 +528,11 @@ class ImageModifier(TelescopeComponent):
 
         Parameters
         ----------
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             Telescope descriptions and camera geometries used by the modifications.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration. Mutually exclusive with
             ``config``.
         **kwargs
@@ -530,17 +541,19 @@ class ImageModifier(TelescopeComponent):
         super().__init__(subarray=subarray, config=config, parent=parent, **kwargs)
         self.rng = np.random.default_rng(self.rng_seed)
 
-    def __call__(self, tel_id, image, rng=None):
+    def __call__(
+        self, tel_id: int, image: np.ndarray, rng: object = None
+    ) -> np.ndarray:
         """
         Apply the configured PSF smearing and charge-dependent noise to an image.
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope ID used to look up the geometry and modification settings.
-        image : ndarray
+        image
             Image charges indexed by camera pixel.
-        rng : object, optional
+        rng
             Unused. Random draws use the modifier's configured generator.
 
         Returns

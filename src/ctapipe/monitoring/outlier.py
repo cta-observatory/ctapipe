@@ -6,6 +6,8 @@ from abc import abstractmethod
 from typing import override
 
 import numpy as np
+from astropy.table import Column
+from numpy.typing import NDArray
 
 from ..core import TelescopeComponent
 from ..core.traits import Bool, Float, List
@@ -24,7 +26,7 @@ class OutlierDetector(TelescopeComponent):
     """
 
     @abstractmethod
-    def __call__(self, column) -> bool:
+    def __call__(self, column: Column) -> bool:
         """
         Detect outliers in the provided column.
 
@@ -35,7 +37,7 @@ class OutlierDetector(TelescopeComponent):
 
         Parameters
         ----------
-        column : astropy.table.Column
+        column
             Column with chunk-wise aggregated statistic values (mean, median, or std)
             of shape (n_entries, n_channels, n_pixels), or histogram statistics of
             shape (n_entries, n_bins, n_channels, n_pixels).
@@ -83,7 +85,7 @@ class RangeOutlierDetector(OutlierDetector):
     ).tag(config=True)
 
     @override
-    def __call__(self, column):
+    def __call__(self, column: Column) -> NDArray[np.bool_]:
         if column.ndim not in (3, 4):
             raise ValueError(
                 f"Invalid shape of the column '{column.name}': '{column.shape}'. "
@@ -120,7 +122,7 @@ class MedianOutlierDetector(OutlierDetector):
     ).tag(config=True)
 
     @override
-    def __call__(self, column):
+    def __call__(self, column: Column) -> NDArray[np.bool_]:
         # Accept both chunk-wise stats (3D) and histogram stats (4D)
         if column.ndim not in (3, 4):
             raise ValueError(
@@ -162,7 +164,7 @@ class StdOutlierDetector(OutlierDetector):
     ).tag(config=True)
 
     @override
-    def __call__(self, column):
+    def __call__(self, column: Column) -> NDArray[np.bool_]:
         # Accept both chunk-wise stats (3D) and histogram stats (4D)
         if column.ndim not in (3, 4):
             raise ValueError(

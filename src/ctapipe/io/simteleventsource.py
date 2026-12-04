@@ -12,13 +12,16 @@ from contextlib import nullcontext
 from enum import Enum, IntFlag, auto, unique
 from gzip import GzipFile
 from io import BufferedReader
-from typing import override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 from astropy import units as u
 from astropy.coordinates import Angle, EarthLocation, SkyCoord
 from astropy.table import Table
 from astropy.time import Time
+from traitlets.config import Config
+
+from ctapipe.core.component import Component
 
 from ..atmosphere import (
     AtmosphereDensityProfile,
@@ -85,6 +88,9 @@ from ..instrument.guess import (
 from ..utils.arrays import cached_arange
 from .datalevels import DataLevel
 from .eventsource import EventSource
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 try:
     from eventio import SimTelFile
@@ -461,15 +467,16 @@ class AtmosphereProfileKind(Enum):
 
 
 def read_atmosphere_profile_from_simtel(
-    simtelfile: str | pathlib.Path | SimTelFile, kind=AtmosphereProfileKind.AUTO
+    simtelfile: str | pathlib.Path | SimTelFile,
+    kind: AtmosphereProfileKind | str = AtmosphereProfileKind.AUTO,
 ) -> TableAtmosphereDensityProfile | None:
     """Read an atmosphere profile from a SimTelArray file as an astropy Table
 
     Parameters
     ----------
-    simtelfile : str | SimTelFile
+    simtelfile
         filename of a SimTelArray file containing an atmosphere profile
-    kind : AtmosphereProfileKind | str
+    kind
         which type of model to load. In AUTO mode, table is tried first,
         and if it doesn't exist, fivelayer is used.
 
@@ -579,11 +586,11 @@ class SimTelEventSource(EventSource):
 
     Parameters
     ----------
-    input_url : str or pathlib.Path or None, optional
+    input_url
         Path to a sim_telarray event file. If omitted, use the configured input.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -678,17 +685,23 @@ class SimTelEventSource(EventSource):
         ),
     ).tag(config=True)
 
-    def __init__(self, input_url=Undefined, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        input_url: str | pathlib.Path = Undefined,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         EventSource for simtelarray files using the pyeventio library.
 
         Parameters
         ----------
-        input_url : str or pathlib.Path, optional
+        input_url
             Path to the sim_telarray file. If omitted, use the configured input.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent supplying configuration and logging. Mutually exclusive with
             ``config``.
         **kwargs
@@ -751,17 +764,17 @@ class SimTelEventSource(EventSource):
         self.close()
 
     @override
-    def close(self):
+    def close(self) -> None:
         self.file_.close()
 
     @property
     @override
-    def is_simulation(self):
+    def is_simulation(self) -> bool:
         return True
 
     @property
     @override
-    def datalevels(self):
+    def datalevels(self) -> tuple[DataLevel, ...]:
         return (DataLevel.R0, DataLevel.R1)
 
     @property
@@ -797,7 +810,7 @@ class SimTelEventSource(EventSource):
 
     @property
     @override
-    def is_stream(self):
+    def is_stream(self) -> bool:
         # eventio 1.x
         fh = getattr(self.file_, "_filehandle", None)
         # eventio 2.x
@@ -805,7 +818,9 @@ class SimTelEventSource(EventSource):
             fh = self.file_._file._filehandle
         return not isinstance(fh, BufferedReader | GzipFile)
 
-    def prepare_subarray_info(self, telescope_descriptions, header):
+    def prepare_subarray_info(
+        self, telescope_descriptions: dict, header: dict
+    ) -> SubarrayDescription:
         """
         Build the subarray description from SimTel telescope metadata.
 
@@ -814,9 +829,9 @@ class SimTelEventSource(EventSource):
 
         Parameters
         ----------
-        telescope_descriptions : dict
+        telescope_descriptions
             telescope descriptions as given by ``SimTelFile.telescope_descriptions``
-        header : dict
+        header
             header as returned by ``SimTelFile.header``
 
         Returns
@@ -930,7 +945,7 @@ class SimTelEventSource(EventSource):
 
     @staticmethod
     @override
-    def is_compatible(file_path):
+    def is_compatible(file_path: str | pathlib.Path) -> bool:
         try:
             from eventio.file_types import is_eventio
         except ModuleNotFoundError:
@@ -943,7 +958,7 @@ class SimTelEventSource(EventSource):
 
     @property
     @override
-    def subarray(self):
+    def subarray(self) -> SubarrayDescription:
         return self._subarray_info
 
     @property

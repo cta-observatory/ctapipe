@@ -2,6 +2,8 @@
 Functions to retrieve and interpolate atmosphere profiles.
 """
 
+from collections.abc import Callable
+
 import numpy as np
 from astropy.units import Quantity
 from scipy.interpolate import interp1d
@@ -38,7 +40,12 @@ def get_atmosphere_profile_table(atmosphere_name="paranal"):
 @deprecated(
     since="v0.16.0", message="use ctapipe.atmosphere profiles from EventSource instead"
 )
-def get_atmosphere_profile_functions(atmosphere_name="paranal", with_units=True):
+def get_atmosphere_profile_functions(
+    atmosphere_name: str = "paranal", with_units: bool = True
+) -> (
+    tuple[Callable[[Quantity], Quantity], Callable[[Quantity], Quantity]]
+    | tuple[interp1d, interp1d]
+):
     """
     Build interpolators between altitude and atmospheric thickness.
 
@@ -47,9 +54,9 @@ def get_atmosphere_profile_functions(atmosphere_name="paranal", with_units=True)
 
     Parameters
     ----------
-    atmosphere_name : str
+    atmosphere_name
         identifier of atmosphere profile
-    with_units : bool
+    with_units
        if true, return functions that accept and return unit quantities.
        Otherwise assume units are 'm' and 'g cm-2'
 

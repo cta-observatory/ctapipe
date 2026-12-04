@@ -118,7 +118,7 @@ class PixelStatisticsCalculatorTool(Tool):
     ] + classes_with_traits(PixelStatisticsCalculator)
 
     @override
-    def setup(self):
+    def setup(self) -> None:
         if self.output_path is None:
             self.log.critical(
                 "Setting output_path is required (via -o, --output or a config file)."
@@ -170,7 +170,7 @@ class PixelStatisticsCalculatorTool(Tool):
             parent=self, subarray=self.subarray
         )
 
-    def start(self):
+    def start(self) -> None:
         """Iterate over all telescopes, process their statistics, and save the results."""
         # Track the last used table group and name for the summary log statement
         output_table_name = ""
@@ -347,7 +347,7 @@ class PixelStatisticsCalculatorTool(Tool):
         return combined_stats
 
     @override
-    def finish(self):
+    def finish(self) -> None:
         self.log.info("Tool is shutting down")
 
 

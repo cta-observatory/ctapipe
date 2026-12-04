@@ -5,12 +5,19 @@ This module defines classes to enable per-telescope configuration of trait value
 import copy
 import logging
 from collections import UserList
+from collections.abc import Sequence
 from fnmatch import fnmatch
+from typing import TYPE_CHECKING, Any, Self
 
 import numpy as np
-from traitlets import List, TraitError, TraitType, Undefined
+from traitlets import HasTraits, List, TraitError, TraitType, Undefined
+from traitlets.config import Config
 
 from .component import Component
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
+    from ctapipe.instrument.subarray import SubarrayDescription
 
 __all__ = [
     "TelescopeComponent",
@@ -32,29 +39,35 @@ class TelescopeComponent(Component):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription or None
+    subarray
         Subarray used to resolve telescope-dependent parameters by telescope type or ID.
         Pass None to attach a subarray later.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
         Trait values that override the configuration.
     """
 
-    def __init__(self, subarray, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        subarray: "SubarrayDescription | None",
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config, parent, **kwargs)
         self.subarray = subarray
 
     @property
-    def subarray(self):
+    def subarray(self) -> "SubarrayDescription | None":
         """Return the subarray used for telescope-dependent parameter lookups."""
         return self._subarray
 
     @subarray.setter
-    def subarray(self, subarray):
+    def subarray(self, subarray: "SubarrayDescription | None") -> None:
         self._subarray = subarray
         if subarray is None:
             return
@@ -71,22 +84,29 @@ class TelescopeComponent(Component):
                 pattern_list.attach_subarray(subarray)
 
     @classmethod
-    def from_name(cls, name, subarray, config=None, parent=None, **kwargs):
+    def from_name(
+        cls,
+        name: str,
+        subarray: "SubarrayDescription",
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> Self:
         """
         Obtain an instance of a subclass via its name
 
         Parameters
         ----------
-        name : str
+        name
             Name of the subclass to obtain
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             The current subarray for this TelescopeComponent.
-        config : traitlets.loader.Config
+        config
             Configuration specified by config file or cmdline arguments.
             Used to set traitlet values.
             This argument is typically only specified when using this method
             from within a Tool.
-        parent : ctapipe.core.Tool
+        parent
             Tool executable that is calling this component.
             Passes the correct logger and configuration to the component.
             This argument is typically only specified when using this method
@@ -119,7 +139,7 @@ class TelescopePatternList(UserList):
         patterns or scalar defaults.
     """
 
-    def __init__(self, *args):
+    def __init__(self, *args: Any) -> None:
         super().__init__(*args)
         self._lookup = None
         self._subarray = None
@@ -128,7 +148,7 @@ class TelescopePatternList(UserList):
             self[i] = self.single_to_pattern(self[i])
 
     @property
-    def tel(self):
+    def tel(self) -> "TelescopeParameterLookup":
         """Access the value per telescope_id, e.g. ``param.tel[2]``"""
         if self._lookup:
             return self._lookup
@@ -139,13 +159,15 @@ class TelescopePatternList(UserList):
             )
 
     @staticmethod
-    def single_to_pattern(value):
+    def single_to_pattern(
+        value: object,
+    ) -> list[object] | tuple[str, str | int, object]:
         """
         Convert a scalar parameter to a pattern matching every telescope type.
 
         Parameters
         ----------
-        value : object
+        value
             A scalar parameter value or a three-item tuple whose command is
             ``"type"`` or ``"id"``.
 
@@ -165,17 +187,17 @@ class TelescopePatternList(UserList):
 
         return value
 
-    def append(self, value):
+    def append(self, value: object) -> None:
         """Validate and then append a new value
 
         Parameters
         ----------
-        value : object
+        value
             Telescope pattern tuple or scalar default to append.
         """
         super().append(self.single_to_pattern(value))
 
-    def attach_subarray(self, subarray):
+    def attach_subarray(self, subarray: "SubarrayDescription") -> None:
         """
         Attach the subarray for telescope-specific lookups.
 
@@ -183,7 +205,7 @@ class TelescopePatternList(UserList):
 
         Parameters
         ----------
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             Subarray whose telescope IDs and types are matched against the patterns.
         """
         self._subarray = subarray
@@ -199,12 +221,14 @@ class TelescopeParameterLookup:
 
     Parameters
     ----------
-    telescope_parameter_list : list of tuple
+    telescope_parameter_list
         Rules given as ``(command, argument, value)`` tuples. The lookup
         copies this list before resolving values for a subarray.
     """
 
-    def __init__(self, telescope_parameter_list):
+    def __init__(
+        self, telescope_parameter_list: Sequence[tuple[str, str | int, object]]
+    ) -> None:
         self._telescope_parameter_list = copy.deepcopy(telescope_parameter_list)
         self._value_for_tel_id = None
         self._value_for_type = None
@@ -215,13 +239,13 @@ class TelescopeParameterLookup:
             if param[1] == "*":
                 self._subarray_global_value = param[2]
 
-    def attach_subarray(self, subarray):
+    def attach_subarray(self, subarray: "SubarrayDescription") -> None:
         """
         Prepare the TelescopeParameter by informing it of the subarray description
 
         Parameters
         ----------
-        subarray : ctapipe.instrument.SubarrayDescription
+        subarray
             Description of the subarray
             (includes mapping of tel_id to tel_type)
         """
@@ -332,9 +356,9 @@ class TelescopeParameter(List):
 
     Parameters
     ----------
-    trait : traitlets.TraitType
+    trait
         Trait instance used to validate each telescope's value.
-    default_value : object, optional
+    default_value
         Single default value or list of telescope patterns. Omit to use the trait's
         default initialization.
     **kwargs
@@ -362,15 +386,17 @@ class TelescopeParameter(List):
     klass = TelescopePatternList
     _valid_defaults = (object,)  # allow everything, we validate the default ourselves
 
-    def __init__(self, trait, default_value=Undefined, **kwargs):
+    def __init__(
+        self, trait: TraitType, default_value: object = Undefined, **kwargs: Any
+    ) -> None:
         """
         Create a new TelescopeParameter
 
         Parameters
         ----------
-        trait : traitlets.TraitType
+        trait
             Trait instance used to validate each telescope's value.
-        default_value : object, optional
+        default_value
             Single default value or list of telescope patterns. Omit to use the trait's
             default initialization.
         **kwargs
@@ -392,21 +418,21 @@ class TelescopeParameter(List):
         super().__init__(default_value=default_value, **kwargs)
 
     @property
-    def help(self):
+    def help(self) -> str:
         """Return the help for this parameter followed by the wrapped trait's help."""
         sep = "." if not self._help.endswith(".") else ""
         return f"{self._help}{sep} {self._trait.help}"
 
     @help.setter
-    def help(self, value):
+    def help(self, value: str) -> None:
         self._help = value
 
-    def from_string(self, s):
+    def from_string(self, s: str) -> list[tuple[str, str | int, object]]:
         """Turn string into List.
 
         Parameters
         ----------
-        s : str
+        s
             Configuration string representing a scalar value or a list of telescope
             patterns.
         """
@@ -421,14 +447,14 @@ class TelescopeParameter(List):
             return None
         return self._trait.validate(obj, value)
 
-    def validate(self, obj, value):
+    def validate(self, obj: HasTraits, value: object) -> TelescopePatternList:
         """Validate telescope-component dict.
 
         Parameters
         ----------
-        obj : traitlets.HasTraits
+        obj
             Object whose telescope parameter is being validated.
-        value : object
+        value
             Scalar to apply to every telescope, or a list of telescope-ID or
             telescope-type patterns.
         """
@@ -474,15 +500,15 @@ class TelescopeParameter(List):
 
         return normalized_value
 
-    def set(self, obj, value):
+    def set(self, obj: HasTraits, value: object) -> None:
         """
         Set a telescope parameter and retain its subarray lookup.
 
         Parameters
         ----------
-        obj : traitlets.HasTraits
+        obj
             Object whose parameter is being set.
-        value : object
+        value
             Telescope patterns or a single value to apply to every telescope type.
         """
         # Support a single value for all (check and convert into a default value)

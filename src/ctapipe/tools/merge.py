@@ -172,7 +172,7 @@ class MergeTool(Tool):
     classes = [HDF5Merger]
 
     @override
-    def setup(self):
+    def setup(self) -> None:
         # Get input Files
         args = self.parser.parse_args(self.extra_args)
         self.input_files.extend(args.input_files)
@@ -200,7 +200,7 @@ class MergeTool(Tool):
             )
 
     @override
-    def start(self):
+    def start(self) -> None:
         n_merged = 0
 
         for input_path in tqdm(
@@ -224,7 +224,7 @@ class MergeTool(Tool):
         )
 
     @override
-    def finish(self):
+    def finish(self) -> None:
         # override activity meta with merge current activity
         current_activity = Provenance().current_activity
         self.merger.meta.activity = meta.activity_from_provenance(current_activity)

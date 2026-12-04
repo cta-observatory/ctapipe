@@ -7,6 +7,9 @@ Hillas-style moment-based shower image parametrization.
 import astropy.units as u
 import numpy as np
 from astropy.coordinates import Angle
+from numpy.typing import ArrayLike
+
+from ctapipe.instrument.camera.geometry import CameraGeometry
 
 from ..containers import HillasParametersContainer
 
@@ -16,7 +19,9 @@ HILLAS_ATOL = np.finfo(np.float64).eps
 __all__ = ["hillas_parameters", "HillasParameterizationError"]
 
 
-def camera_to_shower_coordinates(x, y, cog_x, cog_y, psi):
+def camera_to_shower_coordinates(
+    x: u.Quantity, y: u.Quantity, cog_x: u.Quantity, cog_y: u.Quantity, psi: Angle
+) -> tuple[u.Quantity, u.Quantity]:
     """
     Transform camera positions into longitudinal and transverse coordinates.
 
@@ -24,15 +29,19 @@ def camera_to_shower_coordinates(x, y, cog_x, cog_y, psi):
 
     Parameters
     ----------
-    x : u.Quantity[length]
+    x
         x coordinate in camera coordinates
-    y : u.Quantity[length]
+        Use units of length.
+    y
         y coordinate in camera coordinates
-    cog_x : u.Quantity[length]
+        Use units of length.
+    cog_x
         x coordinate of center of gravity
-    cog_y : u.Quantity[length]
+        Use units of length.
+    cog_y
         y coordinate of center of gravity
-    psi : Angle
+        Use units of length.
+    psi
         orientation angle
 
     Returns
@@ -64,7 +73,9 @@ class HillasParameterizationError(RuntimeError):
     pass
 
 
-def hillas_parameters(geom, image):
+def hillas_parameters(
+    geom: CameraGeometry, image: ArrayLike
+) -> HillasParametersContainer:
     """
     Compute Hillas parameters for a given shower image.
 
@@ -82,11 +93,11 @@ def hillas_parameters(geom, image):
 
     Parameters
     ----------
-    geom : ctapipe.instrument.CameraGeometry
+    geom
         Camera geometry transformed to
         `~ctapipe.coordinates.TelescopeFrame`. The pixel coordinates must have
         angular units. The cleaning mask should be applied to improve performance.
-    image : array_like
+    image
         Charge in each pixel, the cleaning mask should already be applied to
         improve performance.
 

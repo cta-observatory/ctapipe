@@ -4,6 +4,7 @@ Class to write DL1 (a,b) and DL2 (a) data from an event stream
 
 import pathlib
 from collections import defaultdict
+from typing import TYPE_CHECKING, Any
 
 import astropy.units as u
 import ctao_datamodel.models.dataproducts as dp
@@ -14,6 +15,9 @@ from astropy.stats import circmean
 from astropy.time import Time
 from ctao_datamodel.models.common import SiteID
 from traitlets import Dict, Instance
+from traitlets.config import Config
+
+from ctapipe.containers import SimulatedShowerDistribution
 
 from ..containers import (
     SubarrayEventContainer,
@@ -31,6 +35,9 @@ from .eventsource import EventSource
 from .hdf5dataformat import SIMULATION_TELESCOPE_CONFIG_GROUP
 from .hdf5tableio import HDF5TableWriter
 from .tableio import FixedPointColumnTransform, TelListToMaskTransform
+
+if TYPE_CHECKING:
+    from ctapipe.core.tool import Tool
 
 __all__ = ["DataWriter", "DATA_MODEL_VERSION"]
 
@@ -107,12 +114,12 @@ class DataWriter(Component):
 
     Parameters
     ----------
-    event_source : EventSource
+    event_source
         Source providing the subarray, available data levels, and observation or
         simulation metadata for the output.
-    config : traitlets.loader.Config or None, optional
+    config
         Configuration to use when no parent is provided.
-    parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+    parent
         Parent from which to inherit configuration and logging.
         Mutually exclusive with ``config``.
     **kwargs
@@ -216,7 +223,13 @@ class DataWriter(Component):
     peak_time_offset = Int(default_value=0).tag(config=True)
     peak_time_scale = Float(default_value=100.0).tag(config=True)
 
-    def __init__(self, event_source: EventSource, config=None, parent=None, **kwargs):
+    def __init__(
+        self,
+        event_source: EventSource,
+        config: Config | None = None,
+        parent: "Component | Tool | None" = None,
+        **kwargs: Any,
+    ) -> None:
         """
         Validate the output configuration and open the HDF5 data product.
 
@@ -225,12 +238,12 @@ class DataWriter(Component):
 
         Parameters
         ----------
-        event_source : ctapipe.io.EventSource
+        event_source
             Source of the input data levels and of the metadata written for the
             subarray, observations, and simulation runs.
-        config : traitlets.loader.Config or None, optional
+        config
             Configuration to use when no parent is provided.
-        parent : ctapipe.core.Component or ctapipe.core.Tool or None, optional
+        parent
             Parent from which to inherit configuration. Mutually exclusive with
             ``config``.
         **kwargs
@@ -292,13 +305,13 @@ class DataWriter(Component):
     def __exit__(self, exc_type, exc_value, exc_traceback):
         self.finish()
 
-    def __call__(self, event: SubarrayEventContainer):
+    def __call__(self, event: SubarrayEventContainer) -> None:
         """
         Write a single event to the output file.
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             Event containing the configured subarray and telescope data products to
             append.
         """
@@ -551,7 +564,7 @@ class DataWriter(Component):
         )
         self._constant_telescope_pointing_written[obs_id].add(tel_id)
 
-    def finish(self):
+    def finish(self) -> None:
         """Called after all events are done"""
         self.log.info("Finishing output")
         if not self._at_least_one_event:
@@ -563,7 +576,7 @@ class DataWriter(Component):
         PROV.add_output_file(str(self.output_path), role="DL1/Event")
 
     @property
-    def datalevels(self):
+    def datalevels(self) -> list[DataLevel]:
         """Returns a list of data levels requested"""
         data_levels = []
         if self.write_dl1_images:
@@ -750,12 +763,14 @@ class DataWriter(Component):
                     (index, config),
                 )
 
-    def write_simulated_shower_distributions(self, distributions):
+    def write_simulated_shower_distributions(
+        self, distributions: dict[int, SimulatedShowerDistribution]
+    ) -> None:
         """Write the distribution of thrown showers.
 
         Parameters
         ----------
-        distributions : dict[int, SimulatedShowerDistribution]
+        distributions
             Simulated shower distributions keyed by observation ID.
         """
         self.log.debug("Writing simulation histograms")
@@ -766,12 +781,12 @@ class DataWriter(Component):
                 containers=container,
             )
 
-    def table_name(self, tel_id):
+    def table_name(self, tel_id: int) -> str:
         """Create table name for a telescope-wise table for given ``tel_id``
 
         Parameters
         ----------
-        tel_id : int
+        tel_id
             Telescope ID to encode in the table name.
         """
         return f"tel_{tel_id:03d}"

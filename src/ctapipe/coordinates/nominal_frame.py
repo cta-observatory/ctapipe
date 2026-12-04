@@ -8,6 +8,8 @@ We are just not creating a metaclass and a factory but directly building the
 corresponding class.
 """
 
+from typing import Any
+
 import astropy.units as u
 from astropy.coordinates import (
     AltAz,
@@ -70,7 +72,7 @@ class NominalFrame(BaseCoordinateFrame):
     obstime = TimeAttribute(default=None)
     location = EarthLocationAttribute(default=None)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
 
         # make sure telescope coordinate is in range [-180°, 180°]

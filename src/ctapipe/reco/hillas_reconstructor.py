@@ -4,10 +4,22 @@ Reconstruct shower direction and core position by intersecting lines.
 
 import warnings
 from itertools import combinations
+from typing import Any
 
 import numpy as np
 from astropy import units as u
-from astropy.coordinates import AltAz, Longitude, SkyCoord, cartesian_to_spherical
+from astropy.coordinates import (
+    AltAz,
+    BaseCoordinateFrame,
+    Longitude,
+    SkyCoord,
+    cartesian_to_spherical,
+)
+from numpy.typing import NDArray
+
+from ctapipe.atmosphere import AtmosphereDensityProfile
+from ctapipe.containers import HillasParametersContainer, SubarrayEventContainer
+from ctapipe.coordinates.ground_frames import GroundFrame
 
 from ..containers import ReconstructedGeometryContainer
 from ..coordinates import (
@@ -118,10 +130,10 @@ class HillasReconstructor(HillasGeometryReconstructor):
 
     Parameters
     ----------
-    subarray : ctapipe.instrument.SubarrayDescription
+    subarray
         Subarray supplying telescope positions and camera geometry, including the
         angular camera radii used in the shower-axis fit.
-    atmosphere_profile : AtmosphereDensityProfile or None, optional
+    atmosphere_profile
         Atmospheric profile stored by the base reconstructor. This reconstruction
         estimates shower maximum geometrically.
     **kwargs
@@ -131,8 +143,11 @@ class HillasReconstructor(HillasGeometryReconstructor):
     needs_atmosphere_profile = False
 
     def __init__(
-        self, subarray: SubarrayDescription, atmosphere_profile=None, **kwargs
-    ):
+        self,
+        subarray: SubarrayDescription,
+        atmosphere_profile: AtmosphereDensityProfile | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(
             subarray=subarray, atmosphere_profile=atmosphere_profile, **kwargs
         )
@@ -148,13 +163,13 @@ class HillasReconstructor(HillasGeometryReconstructor):
             tel_id: _cam_radius_deg[t.camera] for tel_id, t in subarray.tel.items()
         }
 
-    def __call__(self, event):
+    def __call__(self, event: SubarrayEventContainer) -> None:
         """
         Perform the full shower geometry reconstruction.
 
         Parameters
         ----------
-        event : `~ctapipe.containers.SubarrayEventContainer`
+        event
             The event, needs to have dl1 parameters.
             Will be filled with the corresponding dl2 containers,
             reconstructed stereo geometry and telescope-wise impact position.
@@ -228,15 +243,27 @@ class HillasReconstructor(HillasGeometryReconstructor):
 
         self._store_impact_parameter(event)
 
-    def initialize_arrays(self, event, hillas_dict):
+    def initialize_arrays(
+        self,
+        event: SubarrayEventContainer,
+        hillas_dict: dict[int, HillasParametersContainer],
+    ) -> tuple[
+        NDArray[np.integer],
+        np.ndarray,
+        np.ndarray,
+        np.ndarray,
+        np.ndarray,
+        SkyCoord,
+        SkyCoord,
+    ]:
         """
         Creates flat arrays of needed quantities from the event structure.
 
         Parameters
         ----------
-        event : SubarrayEventContainer
+        event
             Event supplying the array pointing and the pointing of each telescope.
-        hillas_dict : dict[int, HillasParametersContainer]
+        hillas_dict
             Hillas image parameters keyed by telescope ID.
 
         Notes
@@ -331,15 +358,17 @@ class HillasReconstructor(HillasGeometryReconstructor):
         )
 
     @staticmethod
-    def estimate_direction(norm, weight):
+    def estimate_direction(
+        norm: np.ndarray, weight: np.ndarray
+    ) -> tuple[np.ndarray, u.Quantity]:
         """Estimate the shower direction from weighted plane intersections.
 
         Parameters
         ----------
-        norm : ndarray
+        norm
             Normal vectors of the planes defined by the telescope image axes, with three
             Cartesian components per telescope.
-        weight : ndarray
+        weight
             Weight of each telescope. A pair of intersecting planes receives the product
             of their weights.
 
@@ -366,18 +395,20 @@ class HillasReconstructor(HillasGeometryReconstructor):
         return result, u.Quantity(np.rad2deg(err_est_dir), u.deg)
 
     @staticmethod
-    def estimate_core_position(array_pointing, psi, positions):
+    def estimate_core_position(
+        array_pointing: SkyCoord, psi: np.ndarray, positions: GroundFrame
+    ) -> tuple[GroundFrame, SkyCoord]:
         """
         Estimate the core position by intersecting the major ellipse lines of each telescope.
 
         Parameters
         ----------
-        array_pointing : astropy.coordinates.SkyCoord
+        array_pointing
             Array pointing in AltAz, used to define the tilted ground frame.
-        psi : ndarray
+        psi
             Corrected orientation of each image's major axis in radians, in the
             same telescope order as ``positions``.
-        positions : GroundFrame
+        positions
             Positions of the telescopes used for the reconstruction.
 
         Returns
@@ -425,7 +456,9 @@ class HillasReconstructor(HillasGeometryReconstructor):
         return core_pos_ground, core_pos_tilted
 
     @staticmethod
-    def estimate_relative_h_max(cog_vectors, positions):
+    def estimate_relative_h_max(
+        cog_vectors: np.ndarray, positions: SkyCoord | BaseCoordinateFrame
+    ) -> u.Quantity:
         """Estimate the height of shower maximum relative to the observatory.
 
         The estimate uses intersections of the directions to the image centroids from
@@ -433,10 +466,10 @@ class HillasReconstructor(HillasGeometryReconstructor):
 
         Parameters
         ----------
-        cog_vectors : ndarray
+        cog_vectors
             Unit vectors from each telescope toward its image centroid, in the same
             Cartesian coordinate system as the telescope positions.
-        positions : SkyCoord or BaseCoordinateFrame
+        positions
             Telescope positions in the same order as the centroid vectors, with length
             units.
 
