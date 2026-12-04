@@ -40,6 +40,7 @@ DL2_SUBLEVELS = {
     "geometry": dp.ProcessingSublevel.GEOMETRY,
     "energy": dp.ProcessingSublevel.ENERGY,
     "particle_type": dp.ProcessingSublevel.GAMMANESS,
+    "disp": dp.ProcessingSublevel.DISP,
 }
 
 

@@ -69,9 +69,12 @@ def test_simple(tmp_path, dl1_file, dl1_proton_file):
         raises=True,
     )
 
+    source = meta.read_ctao_metadata(input_file)
     merged = meta.read_ctao_metadata(output)
     assert merged.ctao_metadata_version == PRODUCT_MODEL_VERSION
-    assert merged.model.version == meta.read_ctao_metadata(input_file).model.version
+    assert merged.model.version == source.model.version
+    assert merged.instance.id.version == 7
+    assert merged.instance.id != source.instance.id
     run_stage1(output, cwd=tmp_path)
 
 

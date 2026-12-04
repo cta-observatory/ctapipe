@@ -116,7 +116,7 @@ def test_to_dict(reference):
     ref_dict = reference.to_dict()
     assert ref_dict["CTA PRODUCT FORMAT"] == "hdf5"
     assert ref_dict["CTA PRODUCT DATA LEVELS"] == "DL1_IMAGES,DL1_PARAMETERS"
-    assert str(uuid.UUID(ref_dict["CTA PRODUCT ID"])) == ref_dict["CTA PRODUCT ID"]
+    assert uuid.UUID(ref_dict["CTA PRODUCT ID"]).version == 7
 
 
 def test_from_dict(reference):
@@ -363,9 +363,23 @@ def test_read_legacy_metadata_derives_product_type(legacy_file):
 
 
 def test_legacy_metadata_preserves_valid_ids(reference):
+    reference.product.id_ = "f08d6e7c-166e-4da2-b850-85a7a454c1e6"
+    reference.activity.id_ = "fb9d405f-9163-4296-ac2d-f708e6a6b113"
+
     product = meta._legacy_to_product(reference.to_dict())
 
     assert product.instance.id == uuid.UUID(reference.product.id_)
+    assert product.activity.id == uuid.UUID(reference.activity.id_)
+
+
+def test_legacy_metadata_generates_missing_product_id(reference):
+    legacy_metadata = reference.to_dict()
+    del legacy_metadata["CTA PRODUCT ID"]
+
+    with pytest.warns(meta.LegacyMetadataWarning, match="Legacy ctapipe metadata"):
+        product = meta._legacy_to_product(legacy_metadata)
+
+    assert product.instance.id.version == 7
     assert product.activity.id == uuid.UUID(reference.activity.id_)
 
 
@@ -379,8 +393,12 @@ def test_legacy_metadata_replaces_invalid_ids(reference, field, value):
     with pytest.warns(meta.LegacyMetadataWarning, match=f"invalid {field} id"):
         product = meta._legacy_to_product(reference.to_dict())
 
-    assert isinstance(product.instance.id, uuid.UUID)
-    assert isinstance(product.activity.id, uuid.UUID)
+    if field == "product":
+        assert product.instance.id.version == 7
+        assert product.activity.id == uuid.UUID(reference.activity.id_)
+    else:
+        assert product.instance.id == uuid.UUID(reference.product.id_)
+        assert product.activity.id.version == 7
 
 
 def test_read_legacy_metadata_from_open_hdf5(legacy_file):

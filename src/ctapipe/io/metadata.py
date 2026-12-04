@@ -26,6 +26,7 @@ import tables
 from astropy.io import fits
 from astropy.table import Table
 from astropy.time import Time
+from ctao_datamodel.compat import uuid7
 from ctao_datamodel.models.common import SiteID
 from pydantic import TypeAdapter, ValidationError
 from tables import NaturalNameWarning
@@ -652,8 +653,8 @@ class Product(HasTraits):
 
     @default("id_")
     def default_product_id(self):
-        """default id is a UUID"""
-        return str(uuid.uuid4())
+        """Generate a UUIDv7 for a new legacy product."""
+        return str(uuid7())
 
     def __repr__(self):
         return (
@@ -1421,11 +1422,11 @@ def _legacy_optional_string(value: str | None) -> str | None:
 
 
 def _legacy_uuid(value: str | None, field: str) -> uuid.UUID:
-    """Parse a legacy UUID, generating a new one for missing or invalid values."""
+    """Parse a legacy UUID, generating a UUIDv7 for missing or invalid values."""
     try:
-        return uuid.UUID(value) if value is not None else uuid.uuid4()
+        return uuid.UUID(value) if value is not None else uuid7()
     except (AttributeError, TypeError, ValueError):
-        replacement = uuid.uuid4()
+        replacement = uuid7()
         warnings.warn(
             f"Legacy metadata contains an invalid {field} id {value!r}; "
             f"using a newly generated UUID {replacement}.",
