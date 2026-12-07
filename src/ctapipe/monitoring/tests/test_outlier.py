@@ -132,6 +132,29 @@ def test_median_detection(example_subarray):
     np.testing.assert_array_equal(outliers, expected_outliers)
 
 
+@pytest.mark.parametrize("camera_median", [-0.5, 0.5])
+def test_median_detection_sign_of_camera_median(example_subarray, camera_median):
+    """test that the MedianOutlierDetector does not depend on the sign of the camera median"""
+
+    rng = np.random.default_rng(0)
+    # Distribution mimics the median values of pedestal-subtracted charge images
+    # of pedestal events, where the camera median is close to zero and can be negative
+    median = rng.normal(camera_median, 0.05, size=(5, 2, 1855))
+    # Insert outliers
+    median[1, 0, 120] = 30.0
+    median[3, 1, 67] = -30.0
+    table = Table([median], names=("median",))
+    detector = MedianOutlierDetector(
+        subarray=example_subarray, median_range_factors=[-15.0, 15.0]
+    )
+    outliers = detector(table["median"])
+
+    expected_outliers = np.zeros((5, 2, 1855), dtype=bool)
+    expected_outliers[1, 0, 120] = True
+    expected_outliers[3, 1, 67] = True
+    np.testing.assert_array_equal(outliers, expected_outliers)
+
+
 def test_std_detection(example_subarray):
     """test the StdOutlierDetector"""
 
