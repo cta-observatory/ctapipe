@@ -1,0 +1,3 @@
+Fix ``MedianOutlierDetector`` flagging every pixel as an outlier when the
+camera median is negative, e.g. for pedestal-subtracted charges of pedestal
+events. The acceptance interval now scales with the absolute camera median.
