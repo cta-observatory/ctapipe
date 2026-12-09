@@ -487,7 +487,9 @@ def read_atmosphere_profile_from_simtel(
             metadata = dict(
                 observation_level=atmo["obslevel"] * u.cm,
                 atmosphere_id=atmo["id"],
-                atmosphere_name=atmo["name"].decode("utf-8"),
+                # Older iact/atmo versions have a bug truncating after 128 bytes
+                # and might contain trailing garbage, use errors="replace" to not crash
+                atmosphere_name=atmo["name"].decode("utf-8", errors="replace"),
                 atmosphere_height=atmo["htoa"] * u.cm,
             )
 
