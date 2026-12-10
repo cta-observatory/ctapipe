@@ -18,6 +18,7 @@ from ctao_datamodel.models.common import SiteID
 from pydantic import ValidationError
 from traitlets import TraitError
 
+from ctapipe.compat import ECSV_FMT
 from ctapipe.core.provenance import Provenance
 from ctapipe.io import metadata as meta
 from ctapipe.io.datalevels import DataLevel
@@ -115,7 +116,7 @@ def test_to_dict(reference):
     ref_dict = reference.to_dict()
     assert ref_dict["CTA PRODUCT FORMAT"] == "hdf5"
     assert ref_dict["CTA PRODUCT DATA LEVELS"] == "DL1_IMAGES,DL1_PARAMETERS"
-    assert str(uuid.UUID(ref_dict["CTA PRODUCT ID"])) == ref_dict["CTA PRODUCT ID"]
+    assert uuid.UUID(ref_dict["CTA PRODUCT ID"]).version == 7
 
 
 def test_from_dict(reference):
@@ -147,12 +148,13 @@ def test_reference_metadata_h5(tmp_path, reference):
     assert back.to_dict() == reference.to_dict()
 
 
-def test_reference_metadata_ecsv(tmp_path, reference):
-    path = tmp_path / "test.ecsv"
+@pytest.mark.parametrize("filename", ["test.ecsv", "test"])
+def test_reference_metadata_ecsv(tmp_path, reference, filename):
+    path = tmp_path / filename
 
     t = Table({"a": [1, 2, 3], "b": [4, 5, 6]})
     t.meta.update(reference.to_dict())
-    t.write(path)
+    t.write(path, format=ECSV_FMT)
 
     back = meta.read_reference_metadata(path)
     assert back.to_dict() == reference.to_dict()
@@ -237,6 +239,21 @@ def test_read_current_metadata_supported_formats(tmp_path, ctao_product, file_fo
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", fits.verify.VerifyWarning)
         _write_current_metadata(path, ctao_product, file_format)
+
+    assert meta.read_ctao_metadata(path) == ctao_product
+
+
+@pytest.mark.parametrize("filename", ["product.json", "product.ecsv", "product"])
+def test_read_nested_metadata(tmp_path, ctao_product, filename):
+    path = tmp_path / filename
+    ctao_product.activity.inputs = []
+    nested_metadata = ctao_product.model_dump(mode="json", exclude_none=True)
+    nested_metadata["unrelated.key"] = "ignored"
+
+    if path.suffix == ".json":
+        path.write_text(json.dumps(nested_metadata))
+    else:
+        Table({"value": [1]}, meta=nested_metadata).write(path, format=ECSV_FMT)
 
     assert meta.read_ctao_metadata(path) == ctao_product
 
@@ -346,9 +363,23 @@ def test_read_legacy_metadata_derives_product_type(legacy_file):
 
 
 def test_legacy_metadata_preserves_valid_ids(reference):
+    reference.product.id_ = "f08d6e7c-166e-4da2-b850-85a7a454c1e6"
+    reference.activity.id_ = "fb9d405f-9163-4296-ac2d-f708e6a6b113"
+
     product = meta._legacy_to_product(reference.to_dict())
 
     assert product.instance.id == uuid.UUID(reference.product.id_)
+    assert product.activity.id == uuid.UUID(reference.activity.id_)
+
+
+def test_legacy_metadata_generates_missing_product_id(reference):
+    legacy_metadata = reference.to_dict()
+    del legacy_metadata["CTA PRODUCT ID"]
+
+    with pytest.warns(meta.LegacyMetadataWarning, match="Legacy ctapipe metadata"):
+        product = meta._legacy_to_product(legacy_metadata)
+
+    assert product.instance.id.version == 7
     assert product.activity.id == uuid.UUID(reference.activity.id_)
 
 
@@ -362,8 +393,12 @@ def test_legacy_metadata_replaces_invalid_ids(reference, field, value):
     with pytest.warns(meta.LegacyMetadataWarning, match=f"invalid {field} id"):
         product = meta._legacy_to_product(reference.to_dict())
 
-    assert isinstance(product.instance.id, uuid.UUID)
-    assert isinstance(product.activity.id, uuid.UUID)
+    if field == "product":
+        assert product.instance.id.version == 7
+        assert product.activity.id == uuid.UUID(reference.activity.id_)
+    else:
+        assert product.instance.id == uuid.UUID(reference.product.id_)
+        assert product.activity.id.version == 7
 
 
 def test_read_legacy_metadata_from_open_hdf5(legacy_file):

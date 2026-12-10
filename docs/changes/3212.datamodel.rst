@@ -1,0 +1,5 @@
+Raise the minimum supported version of ``ctao-datamodel`` to 1.5.1 and adopt
+CTAO product metadata schema 2.2.0. Write nested product metadata in service
+JSON files and continue to read existing flattened files. Record the ``DISP``
+processing sublevel for outputs with telescope DISP tables. Generate UUIDv7
+for new product and activity IDs while preserving valid existing IDs.

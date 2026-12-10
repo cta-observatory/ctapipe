@@ -1,4 +1,5 @@
 import json
+from uuid import UUID
 
 from ctapipe.core import Provenance
 from ctapipe.core.provenance import _ActivityProvenance, json_config_handler
@@ -46,6 +47,7 @@ def test_provenance_json():
 
     activity = data[0]
 
+    assert UUID(activity["activity_uuid"]).version == 7
     assert "python" in activity["system"]
     packages = activity["system"]["python"].get("packages")
     assert isinstance(packages, list)

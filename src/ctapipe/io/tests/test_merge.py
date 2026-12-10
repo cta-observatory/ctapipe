@@ -14,6 +14,7 @@ from ctapipe.instrument.subarray import SubarrayDescription
 from ctapipe.io import metadata
 from ctapipe.io.astropy_helpers import read_table
 from ctapipe.io.datawriter import DATA_MODEL_VERSION
+from ctapipe.io.hdf5dataformat import DL2_TEL_DISP_GROUP
 from ctapipe.io.tests.test_astropy_helpers import assert_table_equal
 
 
@@ -430,6 +431,33 @@ def test_site_id_compatibility(tmp_path, site_id, other_site_id, compatible):
         else:
             with pytest.raises(CannotMerge, match="different site ID"):
                 merger._check_can_merge(other, other_metadata)
+
+
+@pytest.mark.parametrize("dl2_telescope", [True, False])
+def test_merge_disp_sublevel(tmp_path, dl1_file, dl2_telescope):
+    from ctapipe.io.hdf5merger import HDF5Merger
+
+    input_path = tmp_path / "disp.h5"
+    output_path = tmp_path / "merged.h5"
+    shutil.copy2(dl1_file, input_path)
+
+    with tables.open_file(input_path, mode="a") as h5file:
+        table = h5file.create_table(
+            f"{DL2_TEL_DISP_GROUP}/disp",
+            "tel_001",
+            {"disp_tel_parameter": tables.Float32Col()},
+            createparents=True,
+        )
+        table.append([(0.1,)])
+        disp_table_path = table._v_pathname
+
+    with HDF5Merger(output_path, dl2_telescope=dl2_telescope) as merger:
+        merger(input_path)
+
+    with tables.open_file(output_path) as h5file:
+        assert (disp_table_path in h5file) == dl2_telescope
+        product = metadata.read_ctao_metadata(h5file)
+    assert (dp.ProcessingSublevel.DISP in product.instance.sublevel_id) == dl2_telescope
 
 
 def test_filter_column(tmp_path, dl2_shower_geometry_file):

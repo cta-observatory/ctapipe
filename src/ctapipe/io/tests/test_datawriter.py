@@ -17,6 +17,7 @@ from traitlets.config import Config
 
 from ctapipe.calib import CameraCalibrator
 from ctapipe.containers import (
+    DispContainer,
     ParticleClassificationContainer,
     ReconstructedEnergyContainer,
     ReconstructedGeometryContainer,
@@ -125,6 +126,9 @@ def generate_dummy_dl2(event):
     event.dl2 = SubarrayDL2Container()
     for tel_event in event.tel.values():
         tel_event.dl2 = TelescopeDL2Container()
+        tel_event.dl2.disp["disp"] = DispContainer(
+            parameter=0.1 * u.deg, prefix="disp_tel"
+        )
 
     algos = ["HillasReconstructor", "ImPACTReconstructor"]
 
@@ -174,6 +178,7 @@ def test_dl2_telescope_events_update_processing_sublevels():
             "geometry": {"geometry": object()},
             "energy": {"energy": object()},
             "particle_type": {"particle_type": object()},
+            "disp": {"disp": object()},
         },
     )
 
@@ -183,6 +188,7 @@ def test_dl2_telescope_events_update_processing_sublevels():
         dp.ProcessingSublevel.GEOMETRY
         | dp.ProcessingSublevel.ENERGY
         | dp.ProcessingSublevel.GAMMANESS
+        | dp.ProcessingSublevel.DISP
     )
 
 
@@ -263,6 +269,7 @@ def test_write(tmpdir: Path, south_site_config):
         | dp.ProcessingSublevel.GEOMETRY
         | dp.ProcessingSublevel.ENERGY
         | dp.ProcessingSublevel.GAMMANESS
+        | dp.ProcessingSublevel.DISP
     )
 
 
