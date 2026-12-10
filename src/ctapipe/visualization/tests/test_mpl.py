@@ -64,7 +64,8 @@ def test_camera_display_single(prod5_lst_cam, tmp_path):
     fig, ax = plt.subplots()
     geom = prod5_lst_cam
     disp = CameraDisplay(geom, ax=ax)
-    image = np.random.normal(size=len(geom.pix_x))
+    rng = np.random.default_rng(0)
+    image = rng.normal(size=len(geom.pix_x))
     disp.image = image
     disp.add_colorbar()
     disp.cmap = "nipy_spectral"
@@ -114,7 +115,8 @@ def test_pixel_shapes(pix_type, prod5_lst_cam, tmp_path):
 
     fig, ax = plt.subplots()
     disp = CameraDisplay(geom, ax=ax)
-    image = np.random.normal(size=len(geom.pix_x))
+    rng = np.random.default_rng(0)
+    image = rng.normal(size=len(geom.pix_x))
     disp.image = image
     disp.add_colorbar()
     disp.highlight_pixels([1, 2, 3, 4, 5])
