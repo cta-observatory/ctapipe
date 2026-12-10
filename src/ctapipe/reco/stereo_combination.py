@@ -157,16 +157,19 @@ class StereoMeanCombiner(StereoCombiner):
         if len(values) > 0:
             weights = np.array(weights, dtype=np.float64)
             weights /= weights.max()
+            values = np.array(values, dtype=np.float64)
 
             if self.log_target:
                 values = np.log(values)
 
             mean = np.average(values, weights=weights)
-            std = np.sqrt(np.cov(values, aweights=weights))
+            # same estimator as weighted_mean_std_ufunc used in predict_table
+            std = np.sqrt(np.average((values - mean) ** 2, weights=weights))
 
             if self.log_target:
                 mean = np.exp(mean)
-                std = np.exp(std)
+                # first order propagation of the spread of log(energy)
+                std = mean * std
 
             valid = True
         else:
@@ -338,7 +341,8 @@ class StereoMeanCombiner(StereoCombiner):
                 )
                 if self.log_target:
                     stereo_energy = np.exp(stereo_energy)
-                    std = np.exp(std)
+                    # first order propagation of the spread of log(energy)
+                    std = stereo_energy * std
             else:
                 stereo_energy = np.full(n_array_events, np.nan)
                 std = np.full(n_array_events, np.nan)

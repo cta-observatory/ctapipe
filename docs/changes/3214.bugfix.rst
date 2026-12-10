@@ -1,0 +1,4 @@
+Fix the energy uncertainty of ``StereoMeanCombiner``: the event-wise and the
+table-wise combination now use the same estimator, a single-telescope event
+gets 0 instead of NaN, and with ``log_target=True`` the uncertainty is
+propagated from the spread of ``log(energy)`` instead of being ``exp(std)``.
