@@ -1,0 +1,1 @@
+Add a workaround for a bug in eventio resulting in invalid atmospheric profile names.
