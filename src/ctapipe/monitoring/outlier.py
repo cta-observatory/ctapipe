@@ -110,7 +110,8 @@ class MedianOutlierDetector(OutlierDetector):
         trait=Float(),
         default_value=[-1.0, 1.0],
         help=(
-            "Defines the range of acceptable values (lower, upper) as fractional deviations from the mean. "
+            "Defines the range of acceptable values (lower, upper) as fractional deviations "
+            "from the camera median, in units of the absolute value of the camera median. "
             "Values outside of this range will be flagged as outliers."
         ),
         minlen=2,
@@ -130,11 +131,15 @@ class MedianOutlierDetector(OutlierDetector):
         values = np.ma.masked_invalid(np.asarray(column))
         # Camera median
         camera_median = np.ma.median(values, axis=pixel_axis)
-        # Detect outliers based on the deviation of the median distribution
+        # Detect outliers based on the deviation of the median distribution.
+        # The acceptance interval scales with the magnitude of the camera median,
+        # so that a negative camera median (e.g. pedestal-subtracted charges of
+        # pedestal events) does not invert the interval and flag every pixel.
         deviation = values - camera_median[..., np.newaxis]
+        scale = np.ma.abs(camera_median)[..., np.newaxis]
         outliers = np.logical_or(
-            deviation < self.median_range_factors[0] * camera_median[..., np.newaxis],
-            deviation > self.median_range_factors[1] * camera_median[..., np.newaxis],
+            deviation < self.median_range_factors[0] * scale,
+            deviation > self.median_range_factors[1] * scale,
         )
         return np.ma.filled(outliers, False)
 
