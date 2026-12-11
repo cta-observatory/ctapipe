@@ -5,7 +5,7 @@ from pathlib import Path
 import astropy.units as u
 import ctao_datamodel.models.dataproducts as dp
 import numpy as np
-from astropy.coordinates import AltAz, Longitude, SkyCoord
+from astropy.coordinates import AltAz, Longitude, SkyCoord, angular_separation
 from astropy.stats import circmean
 from astropy.table import Column, QTable, Table, vstack
 from ctao_datamodel.models.common import SiteID
@@ -304,6 +304,7 @@ class DL2EventLoader(Component):
         meta : dict
             Metadata dictionary with simulation info, input spectrum, and the CTAO
             input product with missing site and simulation metadata filled where possible.
+            ``is_grid_irf`` indicates whether the input file covers one pointing.
         """
 
         opts = dict(dl2=True, simulated=True, observation_info=True)
@@ -315,6 +316,7 @@ class DL2EventLoader(Component):
                 "sim_info": sim_info,
                 "spectrum": spectrum,
                 "input_product_info": self._read_input_product_info(loader),
+                "is_grid_irf": self._is_grid_irf(loader),
             }
             event_chunks = [table_template]
             n_raw_events = 0
@@ -342,6 +344,24 @@ class DL2EventLoader(Component):
             table = vstack(event_chunks, join_type="exact", metadata_conflicts="silent")
             return table, n_raw_events, meta
 
+    @staticmethod
+    def _is_grid_irf(loader: TableLoader) -> bool:
+        """Check for a common pointing across the input observation blocks."""
+        observations = loader.read_observation_information()
+        if len(np.unique(observations["obs_id"])) <= 1:
+            return True
+
+        frames = observations["subarray_pointing_frame"]
+        if np.any(frames != frames[0]):
+            return False
+
+        lon = observations["subarray_pointing_lon"].quantity
+        lat = observations["subarray_pointing_lat"].quantity
+        separations = angular_separation(lon[0], lat[0], lon, lat)
+
+        GRID_POINTING_TOLERANCE = 1 * u.arcsec
+        return bool(np.all(separations <= GRID_POINTING_TOLERANCE))
+
     def _read_input_product_info(self, loader: TableLoader) -> dp.Product:
         """Read the input product and fill in missing simulation and site metadata."""
         input_product = read_ctao_metadata(loader.h5file)
@@ -353,7 +373,7 @@ class DL2EventLoader(Component):
                 "site_id": site_id,
             }
         )
-        simulation = self._get_simulation_metadata(input_product, loader, site_id)
+        simulation = self._get_simulation_metadata(input_product, loader)
         return input_product.model_copy(
             update={
                 "instance": instance,
@@ -386,14 +406,14 @@ class DL2EventLoader(Component):
         return SiteID.CTAO_NORTH if latitude > 0 else SiteID.CTAO_SOUTH
 
     def _get_simulation_metadata(
-        self, input_product: dp.Product, loader: TableLoader, site_id: SiteID | None
+        self, input_product: dp.Product, loader: TableLoader
     ) -> dp.Simulation:
         """Return the input simulation metadata, filling in a missing grid node."""
         simulation = input_product.simulation or dp.Simulation(
             production_name="unknown"
         )
 
-        if simulation.node is None and site_id is not None:
+        if simulation.node is None:
             node = self._get_simulation_grid_node(
                 loader.read_simulation_configuration()
             )
@@ -404,7 +424,7 @@ class DL2EventLoader(Component):
     @staticmethod
     def _get_simulation_grid_node(
         simulation_config: Table,
-    ) -> dp.SimulationGridNode | None:
+    ) -> dp.SimulationGridNode:
         """Derive grid coordinates from the first simulation run."""
         angle_columns = ("min_alt", "max_alt", "min_az", "max_az")
         angles = [simulation_config[key].quantity[0] for key in angle_columns]

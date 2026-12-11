@@ -595,6 +595,7 @@ class IrfTool(Tool):
             )
             if particle_type == "gammas":
                 self._gamma_input_product_info = meta["input_product_info"]
+                self._is_grid_irf = meta["is_grid_irf"]
                 self.signal_is_point_like = (
                     meta["sim_info"].viewcone_max - meta["sim_info"].viewcone_min
                 ).value == 0
@@ -688,7 +689,9 @@ class IrfTool(Tool):
                 level=dp.DataLevel.DL3,
                 division=dp.DataDivision.SERVICE,
                 association=dp.DataAssociation.SUBARRAY,
-                type=dp.DataType.GRID_IRF,
+                type=dp.DataType.GRID_IRF
+                if self._is_grid_irf
+                else dp.DataType.TAILORED_IRF,
             ),
             instance=dp.InstanceIdentifier(
                 facility_name=input_product_info.instance.facility_name,
