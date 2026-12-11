@@ -1,11 +1,13 @@
 """Tool to generate selections for IRFs production"""
 
 import astropy.units as u
+import ctao_datamodel.models.dataproducts as dp
 from astropy.table import vstack
+from astropy.time import Time
 
 from ..core import Provenance, Tool, traits
 from ..core.traits import AstroQuantity, Int, classes_with_traits
-from ..io import DL2EventLoader
+from ..io import DL2EventLoader, metadata
 from ..irf import Spectra
 from ..irf.optimize import CutOptimizerBase
 
@@ -103,12 +105,24 @@ class EventSelectionOptimizer(Tool):
         "chunk_size": "EventSelectionOptimizer.chunk_size",
     }
 
-    classes = [DL2EventLoader] + classes_with_traits(CutOptimizerBase)
+    classes = [
+        DL2EventLoader,
+        metadata.Contact,
+        metadata.Curation,
+        metadata.ProductMetadata,
+    ] + classes_with_traits(CutOptimizerBase)
 
     def setup(self):
         """
         Initialize components from config.
         """
+        self.contact_info = metadata.Contact(parent=self)
+        self.curation_info = metadata.Curation(parent=self)
+        self.product_info = metadata.ProductMetadata(parent=self)
+        self.contact_info.to_model()
+        self.curation_info.to_model()
+        self.product_info.validate_meta()
+
         self.optimizer = CutOptimizerBase.from_name(
             self.optimization_algorithm, parent=self
         )
@@ -169,6 +183,7 @@ class EventSelectionOptimizer(Tool):
             if particle_type == "gammas":
                 self.sim_info = meta["sim_info"]
                 self.gamma_spectrum = meta["spectrum"]
+                self._gamma_input_product_info = meta["input_product_info"]
 
             self.log.info("Using %8d %s", count, particle_type)
 
@@ -214,13 +229,38 @@ class EventSelectionOptimizer(Tool):
             clf_prefix=self.event_loaders["gammas"].epp.gammaness_classifier,
         )
 
+    def _create_product_metadata(self) -> dp.Product:
+        """Create CTAO metadata for the optimized event selection."""
+        input_product_info = self._gamma_input_product_info
+        return self.product_info.to_model(
+            creation_time=Time.now(),
+            data=dp.ProductType(
+                level=dp.DataLevel.DL2,
+                division=dp.DataDivision.SERVICE,
+                association=dp.DataAssociation.SUBARRAY,
+                type=dp.DataType.RECO_MODEL,
+            ),
+            instance=dp.InstanceIdentifier(
+                facility_name=input_product_info.instance.facility_name,
+                site_id=input_product_info.instance.site_id,
+                obs_id=None,
+                sublevel_id=None,
+            ),
+            curation=self.curation_info.to_model(),
+            model=dp.DataModel(name="ctapipe/optimized-cuts", version="1.0"),
+            contact=self.contact_info.to_model(),
+            activity=metadata.activity_from_provenance(Provenance().current_activity),
+            simulation=input_product_info.simulation,
+        )
+
     def finish(self):
         """
         Write optimized cuts to the output file.
         """
         self.log.info("Writing results to %s" % self.output_path)
+        product = self._create_product_metadata()
+        self.result.write(self.output_path, overwrite=self.overwrite, product=product)
         Provenance().add_output_file(self.output_path, role="Optimization Result")
-        self.result.write(self.output_path, self.overwrite)
 
 
 def main():

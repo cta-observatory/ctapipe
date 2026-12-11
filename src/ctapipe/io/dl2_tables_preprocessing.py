@@ -3,9 +3,12 @@
 from pathlib import Path
 
 import astropy.units as u
+import ctao_datamodel.models.dataproducts as dp
 import numpy as np
-from astropy.coordinates import AltAz, SkyCoord
-from astropy.table import Column, QTable, vstack
+from astropy.coordinates import AltAz, Longitude, SkyCoord
+from astropy.stats import circmean
+from astropy.table import Column, QTable, Table, vstack
+from ctao_datamodel.models.common import SiteID
 
 try:
     from pyirf.simulations import SimulatedEventsInfo
@@ -29,6 +32,7 @@ from ..containers import CoordinateFrameType
 from ..coordinates import NominalFrame
 from ..core import Component, QualityQuery
 from ..core.traits import Bool, Dict, List, Tuple, Unicode
+from .metadata import read_ctao_metadata
 from .tableloader import TableLoader
 
 __all__ = ["DL2EventLoader", "DL2EventPreprocessor", "DL2EventQualityQuery"]
@@ -298,7 +302,8 @@ class DL2EventLoader(Component):
         n_raw_events : int
             Number of events before selection.
         meta : dict
-            Metadata dictionary with simulation info and input spectrum.
+            Metadata dictionary with simulation info, input spectrum, and the CTAO
+            input product with missing site and simulation metadata filled where possible.
         """
 
         opts = dict(dl2=True, simulated=True, observation_info=True)
@@ -306,7 +311,11 @@ class DL2EventLoader(Component):
         with TableLoader(self.file, parent=self, **opts) as loader:
             table_template = self.epp.make_empty_table()
             sim_info, spectrum = self.get_simulation_information(loader, obs_time)
-            meta = {"sim_info": sim_info, "spectrum": spectrum}
+            meta = {
+                "sim_info": sim_info,
+                "spectrum": spectrum,
+                "input_product_info": self._read_input_product_info(loader),
+            }
             event_chunks = [table_template]
             n_raw_events = 0
             reader_func = getattr(loader, self.event_reader_function)
@@ -332,6 +341,87 @@ class DL2EventLoader(Component):
             )  # Putting it last ensures the correct metadata is used
             table = vstack(event_chunks, join_type="exact", metadata_conflicts="silent")
             return table, n_raw_events, meta
+
+    def _read_input_product_info(self, loader: TableLoader) -> dp.Product:
+        """Read the input product and fill in missing simulation and site metadata."""
+        input_product = read_ctao_metadata(loader.h5file)
+        site_id = self._get_site_id(input_product, loader)
+        instance = input_product.instance.model_copy(
+            update={
+                "facility_name": input_product.instance.facility_name
+                or dp.FacilityName.SIMULATED_CTAO,
+                "site_id": site_id,
+            }
+        )
+        simulation = self._get_simulation_metadata(input_product, loader, site_id)
+        return input_product.model_copy(
+            update={
+                "instance": instance,
+                "simulation": simulation,
+            }
+        )
+
+    @staticmethod
+    def _get_site_id(input_product: dp.Product, loader: TableLoader) -> SiteID | None:
+        """Return the input site or infer it from a known location."""
+        if input_product.instance.site_id is not None:
+            return input_product.instance.site_id
+
+        observation = input_product.observation
+        if observation is not None and observation.location is not None:
+            latitude = observation.location.latitude.to_value(u.deg)
+        else:
+            location = loader.subarray.reference_location
+            if location is None:
+                return None
+
+            lon, lat, height = location.geodetic
+            # Older files with no reference location use longitude and latitude zero.
+            if not np.all(
+                np.isfinite([lon.deg, lat.deg, height.to_value(u.m)])
+            ) or np.allclose([lon.deg, lat.deg], 0, rtol=0, atol=1e-10):
+                return None
+            latitude = lat.deg
+
+        return SiteID.CTAO_NORTH if latitude > 0 else SiteID.CTAO_SOUTH
+
+    def _get_simulation_metadata(
+        self, input_product: dp.Product, loader: TableLoader, site_id: SiteID | None
+    ) -> dp.Simulation:
+        """Return the input simulation metadata, filling in a missing grid node."""
+        simulation = input_product.simulation or dp.Simulation(
+            production_name="unknown"
+        )
+
+        if simulation.node is None and site_id is not None:
+            node = self._get_simulation_grid_node(
+                loader.read_simulation_configuration()
+            )
+            simulation = simulation.model_copy(update={"node": node})
+
+        return simulation
+
+    @staticmethod
+    def _get_simulation_grid_node(
+        simulation_config: Table,
+    ) -> dp.SimulationGridNode | None:
+        """Derive grid coordinates from the first simulation run."""
+        angle_columns = ("min_alt", "max_alt", "min_az", "max_az")
+        angles = [simulation_config[key].quantity[0] for key in angle_columns]
+        altitude = u.Quantity(angles[:2]).mean()
+        azimuth = Longitude(circmean(u.Quantity(angles[2:])))
+
+        nsb_factor = 1.0
+        if "nsb_scaling_factor" in simulation_config.colnames:
+            value = simulation_config["nsb_scaling_factor"][0]
+            if value is not None and not np.ma.is_masked(value) and np.isfinite(value):
+                nsb_factor = value
+
+        return dp.SimulationGridNode(
+            zenith=(90 * u.deg - altitude).to(u.deg),
+            azimuth=azimuth.to(u.deg),
+            nsb_factor=nsb_factor,
+        )
 
     def get_simulation_information(
         self, loader: TableLoader, obs_time: u.Quantity

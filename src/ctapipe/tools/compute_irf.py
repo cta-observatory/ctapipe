@@ -11,14 +11,17 @@ import operator
 from functools import partial
 
 import astropy.units as u
+import ctao_datamodel.models.dataproducts as dp
 import numpy as np
 from astropy.io import fits
 from astropy.table import vstack
+from astropy.time import Time
 from pyirf.cuts import evaluate_binned_cut
 from pyirf.io import create_rad_max_hdu
 
 from ..core import Provenance, Tool, ToolConfigurationError, traits
 from ..core.traits import AstroQuantity, Bool, Int, classes_with_traits, flag
+from ..io import metadata
 from ..io.dl2_tables_preprocessing import (
     DL2EventLoader,
     DL2EventQualityQuery,
@@ -217,6 +220,9 @@ class IrfTool(Tool):
     classes = (
         [
             DL2EventLoader,
+            metadata.Contact,
+            metadata.Curation,
+            metadata.ProductMetadata,
         ]
         + classes_with_traits(BackgroundRateMakerBase)
         + classes_with_traits(EffectiveAreaMakerBase)
@@ -252,7 +258,15 @@ class IrfTool(Tool):
         """
         self._check_config()
 
+        self.contact_info = metadata.Contact(parent=self)
+        self.curation_info = metadata.Curation(parent=self)
+        self.product_info = metadata.ProductMetadata(parent=self)
+        self.contact_info.to_model()
+        self.curation_info.to_model()
+        self.product_info.validate_meta()
+
         self.opt_result = OptimizationResult.read(self.cuts_file)
+        Provenance().add_input_file(self.cuts_file, role="Optimization Result")
 
         if (
             self.spatial_selection_applied
@@ -580,6 +594,7 @@ class IrfTool(Tool):
                 % (reduced_events[f"{particle_type}_count"], particle_type)
             )
             if particle_type == "gammas":
+                self._gamma_input_product_info = meta["input_product_info"]
                 self.signal_is_point_like = (
                     meta["sim_info"].viewcone_max - meta["sim_info"].viewcone_min
                 ).value == 0
@@ -664,11 +679,39 @@ class IrfTool(Tool):
             b_hdus = self._make_benchmark_hdus(b_hdus)
             self.b_hdus = b_hdus
 
+    def _create_product_metadata(self, model: dp.DataModel) -> dp.Product:
+        """Create CTAO metadata for a product of the IRF computation."""
+        input_product_info = self._gamma_input_product_info
+        return self.product_info.to_model(
+            creation_time=Time.now(),
+            data=dp.ProductType(
+                level=dp.DataLevel.DL3,
+                division=dp.DataDivision.SERVICE,
+                association=dp.DataAssociation.SUBARRAY,
+                type=dp.DataType.GRID_IRF,
+            ),
+            instance=dp.InstanceIdentifier(
+                facility_name=input_product_info.instance.facility_name,
+                site_id=input_product_info.instance.site_id,
+                obs_id=None,
+                sublevel_id=None,
+            ),
+            curation=self.curation_info.to_model(),
+            model=model,
+            contact=self.contact_info.to_model(),
+            activity=metadata.activity_from_provenance(Provenance().current_activity),
+            simulation=input_product_info.simulation,
+        )
+
     def finish(self):
         """
         Write the irf (and the benchmarks) to the (respective) output file(s).
         """
         self.log.info("Writing outputfile '%s'" % self.output_path)
+        product = self._create_product_metadata(
+            dp.DataModel(name=dp.DataModelName.GADF, version="0.2")
+        )
+        metadata.write_product_metadata_fits_header(product, self.hdus[0].header)
         fits.HDUList(self.hdus).writeto(
             self.output_path,
             overwrite=self.overwrite,
@@ -678,6 +721,10 @@ class IrfTool(Tool):
             self.log.info(
                 "Writing benchmark file to '%s'" % self.benchmarks_output_path
             )
+            product = self._create_product_metadata(
+                dp.DataModel(name="ctapipe/irf-benchmarks", version="1.0")
+            )
+            metadata.write_product_metadata_fits_header(product, self.b_hdus[0].header)
             fits.HDUList(self.b_hdus).writeto(
                 self.benchmarks_output_path,
                 overwrite=self.overwrite,
