@@ -13,6 +13,8 @@ from ..irf.optimize import CutOptimizerBase
 
 __all__ = ["EventSelectionOptimizer"]
 
+CUTS_DATAMODEL_VERSION = "1.0"
+
 
 class EventSelectionOptimizer(Tool):
     "Tool to create optimized cuts for IRF generation"
@@ -184,6 +186,7 @@ class EventSelectionOptimizer(Tool):
                 self.sim_info = meta["sim_info"]
                 self.gamma_spectrum = meta["spectrum"]
                 self._gamma_input_product_info = meta["input_product_info"]
+                self._is_grid_irf = meta["is_grid_irf"]
 
             self.log.info("Using %8d %s", count, particle_type)
 
@@ -235,10 +238,12 @@ class EventSelectionOptimizer(Tool):
         return self.product_info.to_model(
             creation_time=Time.now(),
             data=dp.ProductType(
-                level=dp.DataLevel.DL2,
+                level=dp.DataLevel.DL3,
                 division=dp.DataDivision.SERVICE,
                 association=dp.DataAssociation.SUBARRAY,
-                type=dp.DataType.RECO_MODEL,
+                type=dp.DataType.GRID_IRF
+                if self._is_grid_irf
+                else dp.DataType.TAILORED_IRF,
             ),
             instance=dp.InstanceIdentifier(
                 facility_name=input_product_info.instance.facility_name,
@@ -247,7 +252,9 @@ class EventSelectionOptimizer(Tool):
                 sublevel_id=None,
             ),
             curation=self.curation_info.to_model(),
-            model=dp.DataModel(name="ctapipe/optimized-cuts", version="1.0"),
+            model=dp.DataModel(
+                name="ctapipe/optimized-cuts", version=CUTS_DATAMODEL_VERSION
+            ),
             contact=self.contact_info.to_model(),
             activity=metadata.activity_from_provenance(Provenance().current_activity),
             simulation=input_product_info.simulation,

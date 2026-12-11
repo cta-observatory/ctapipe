@@ -1,12 +1,29 @@
 import json
 import logging
+from shutil import copyfile
 
 import pytest
+import tables
 from astropy.io import fits
+from ctao_datamodel.models import dataproducts as dp
 
 from ctapipe.core import ToolConfigurationError, run_tool
+from ctapipe.io.hdf5dataformat import OBSERVATION_BLOCK_TABLE
+from ctapipe.io.metadata import read_ctao_metadata
 
 pytest.importorskip("pyirf")
+
+
+def _copy_with_mixed_pointings(input_path, output_path):
+    copyfile(input_path, output_path)
+    with tables.open_file(output_path, mode="a") as h5file:
+        # Vary only the azimuth so the altitude check still passes.
+        pointing_lon = h5file.get_node(
+            OBSERVATION_BLOCK_TABLE
+        ).cols.subarray_pointing_lon
+        azimuths = pointing_lon[:]
+        azimuths[0] += 5
+        pointing_lon[:] = azimuths
 
 
 @pytest.fixture(scope="module")
@@ -54,6 +71,9 @@ def test_irf_tool(
         f"--cuts={dummy_cuts_file}",
         f"--output={output_path}",
         f"--config={event_loader_config_path}",
+        "--Contact.email=irf@example.org",
+        "--Curation.release=test-irf",
+        "--ProductMetadata.description=Instrument response",
     ]
     if spatial_selection_applied:
         argv.append("--spatial-selection-applied")
@@ -70,6 +90,7 @@ def test_irf_tool(
 
     assert output_path.exists()
     assert not output_benchmarks_path.exists()
+    irf_without_benchmarks_meta = read_ctao_metadata(output_path)
     # Readability by gammapy is tested by pyirf tests, so not repeated here
     with fits.open(output_path) as hdul:
         assert isinstance(hdul["ENERGY DISPERSION"], fits.BinTableHDU)
@@ -90,6 +111,33 @@ def test_irf_tool(
 
     assert output_path.exists()
     assert output_benchmarks_path.exists()
+    irf_meta = read_ctao_metadata(output_path)
+    benchmarks_meta = read_ctao_metadata(output_benchmarks_path)
+    gamma_instance = read_ctao_metadata(gamma_diffuse_full_reco_file).instance
+    expected_type = dp.ProductType(
+        level=dp.DataLevel.DL3,
+        division=dp.DataDivision.SERVICE,
+        association=dp.DataAssociation.SUBARRAY,
+        type=dp.DataType.GRID_IRF,
+    )
+    products = (irf_without_benchmarks_meta, irf_meta, benchmarks_meta)
+    for product in products:
+        assert product.data == expected_type
+        assert product.instance.facility_name == gamma_instance.facility_name
+        assert product.instance.site_id == gamma_instance.site_id
+        assert product.instance.obs_id is None
+        assert product.instance.sublevel_id is None
+        assert product.contact.email == "irf@example.org"
+        assert product.curation.release == "test-irf"
+        assert product.description == "Instrument response"
+        assert product.activity.name == "ctapipe-compute-irf"
+        assert product.simulation.node is not None
+
+    assert irf_meta.model.name == dp.DataModelName.GADF
+    assert benchmarks_meta.model.name == "ctapipe/irf-benchmarks"
+    assert benchmarks_meta.activity.id == irf_meta.activity.id
+    assert benchmarks_meta.simulation == irf_meta.simulation
+
     with fits.open(output_benchmarks_path) as hdul:
         assert isinstance(hdul["ENERGY BIAS RESOLUTION"], fits.BinTableHDU)
         assert isinstance(hdul["ANGULAR RESOLUTION"], fits.BinTableHDU)
@@ -108,6 +156,8 @@ def test_irf_tool_no_electrons(
 
     output_path = tmp_path / "irf.fits.gz"
     output_benchmarks_path = tmp_path / "benchmarks.fits.gz"
+    proton_path = tmp_path / "proton.dl2.h5"
+    _copy_with_mixed_pointings(proton_full_reco_file, proton_path)
     logpath = tmp_path / "test_irf_tool_no_electrons.log"
     logger = logging.getLogger("ctapipe.tools.compute_irf")
     logger.addHandler(logging.FileHandler(logpath))
@@ -116,7 +166,7 @@ def test_irf_tool_no_electrons(
         IrfTool(),
         argv=[
             f"--gamma-file={gamma_diffuse_full_reco_file}",
-            f"--proton-file={proton_full_reco_file}",
+            f"--proton-file={proton_path}",
             f"--cuts={dummy_cuts_file}",
             f"--output={output_path}",
             f"--benchmark-output={output_benchmarks_path}",
@@ -127,6 +177,7 @@ def test_irf_tool_no_electrons(
     assert ret == 0
     assert output_path.exists()
     assert output_benchmarks_path.exists()
+    assert read_ctao_metadata(output_path).data.type is dp.DataType.GRID_IRF
     assert "Estimating background without electron file." in logpath.read_text()
 
 
@@ -154,10 +205,12 @@ def test_irf_tool_only_gammas(
             raises=True,
         )
 
+    gamma_path = tmp_path / "gamma.dl2.h5"
+    _copy_with_mixed_pointings(gamma_diffuse_full_reco_file, gamma_path)
     ret = run_tool(
         IrfTool(),
         argv=[
-            f"--gamma-file={gamma_diffuse_full_reco_file}",
+            f"--gamma-file={gamma_path}",
             f"--cuts={dummy_cuts_file}",
             f"--output={output_path}",
             f"--benchmark-output={output_benchmarks_path}",
@@ -168,6 +221,10 @@ def test_irf_tool_only_gammas(
     assert ret == 0
     assert output_path.exists()
     assert output_benchmarks_path.exists()
+    for path in (output_path, output_benchmarks_path):
+        product = read_ctao_metadata(path)
+        assert product.data.type is dp.DataType.TAILORED_IRF
+        assert product.simulation.node is not None
 
 
 # TODO: Add test using point-like gammas

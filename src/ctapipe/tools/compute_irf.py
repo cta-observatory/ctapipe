@@ -45,6 +45,8 @@ from ..irf.irfs import (
 
 __all__ = ["IrfTool"]
 
+BENCHMARK_DATAMODEL_VERSION = "1.0"
+
 
 class IrfTool(Tool):
     "Tool to create IRF files in GADF format"
@@ -725,7 +727,9 @@ class IrfTool(Tool):
                 "Writing benchmark file to '%s'" % self.benchmarks_output_path
             )
             product = self._create_product_metadata(
-                dp.DataModel(name="ctapipe/irf-benchmarks", version="1.0")
+                dp.DataModel(
+                    name="ctapipe/irf-benchmarks", version=BENCHMARK_DATAMODEL_VERSION
+                )
             )
             metadata.write_product_metadata_fits_header(product, self.b_hdus[0].header)
             fits.HDUList(self.b_hdus).writeto(

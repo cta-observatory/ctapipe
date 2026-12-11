@@ -3,8 +3,10 @@ import logging
 import astropy.units as u
 import pytest
 from astropy.table import QTable
+from ctao_datamodel.models import dataproducts as dp
 
 from ctapipe.core import QualityQuery, run_tool
+from ctapipe.io.metadata import read_ctao_metadata
 
 pytest.importorskip("pyirf")
 
@@ -30,9 +32,31 @@ def test_cuts_optimization(
         f"--electron-file={gamma_diffuse_full_reco_file}",
         f"--output={output_path}",
         f"--config={event_loader_config_path}",
+        "--Contact.email=cuts@example.org",
+        "--Curation.release=test-cuts",
+        "--ProductMetadata.description=Optimized cuts",
     ]
     ret = run_tool(EventSelectionOptimizer(), argv=argv)
     assert ret == 0
+
+    product = read_ctao_metadata(output_path)
+    gamma_instance = read_ctao_metadata(gamma_diffuse_full_reco_file).instance
+    assert product.data == dp.ProductType(
+        level=dp.DataLevel.DL3,
+        division=dp.DataDivision.SERVICE,
+        association=dp.DataAssociation.SUBARRAY,
+        type=dp.DataType.GRID_IRF,
+    )
+    assert product.instance.id != gamma_instance.id
+    assert product.instance.facility_name == gamma_instance.facility_name
+    assert product.instance.site_id == gamma_instance.site_id
+    assert product.instance.obs_id is None
+    assert product.instance.sublevel_id is None
+    assert product.contact.email == "cuts@example.org"
+    assert product.curation.release == "test-cuts"
+    assert product.description == "Optimized cuts"
+    assert product.activity.name == "ctapipe-optimize-event-selection"
+    assert product.simulation.node is not None
 
     result = OptimizationResult.read(output_path)
     assert isinstance(result, OptimizationResult)
