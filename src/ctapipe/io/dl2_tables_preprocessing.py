@@ -304,7 +304,10 @@ class DL2EventLoader(Component):
         meta : dict
             Metadata dictionary with simulation info, input spectrum, and the CTAO
             input product with missing site and simulation metadata filled where possible.
-            ``is_grid_irf`` indicates whether the input file covers one pointing.
+            ``is_grid_irf`` is true if the file contains at most one distinct
+            observation ID, or if all observation blocks share the same pointing
+            frame and their subarray pointings are within 1 arcsecond of the first
+            block's pointing.
         """
 
         opts = dict(dl2=True, simulated=True, observation_info=True)
