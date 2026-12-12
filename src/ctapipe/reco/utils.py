@@ -1,33 +1,48 @@
+import astropy.units as u
+import numpy as np
+
+
+def _default_column_for_length(default, n_rows):
+    """Return the default to broadcast, or an empty column with matching units."""
+    if n_rows == 0:
+        if isinstance(default, u.Quantity):
+            return u.Quantity([], unit=default.unit)
+        return np.full(0, default)
+
+    return default
+
+
 def add_defaults_and_meta(table, container, prefix=None, add_tel_prefix=False):
     """
-    Fill column descriptions and default values into table for container
+    Add default columns and container field metadata to a table in place.
 
     Parameters
     ----------
     table : astropy.table.Table
-        the table to be filled
-    container : ctapipe.core.Container
-        the container class to add columns and descriptions to the table
-    prefix : str
-        prefix for the column names
-    add_tel_prefix : bool
-        If True, add a ``tel_`` prefix to the column names to signal it's
-        telescope-wise quantity
+        Table to update. Missing fields with a default also get columns in an
+        empty table, with units preserved for quantity defaults.
+    container : type[ctapipe.core.Container]
+        Container class providing the fields, descriptions and defaults.
+    prefix : str, optional
+        Prefix for column names. Defaults to the container's default prefix.
+    add_tel_prefix : bool, optional
+        If true, insert ``tel_`` after the prefix and skip the ``telescopes``
+        field.
     """
     if prefix is None:
         prefix = container.default_prefix
+
+    n_rows = len(table)
+    col_prefix = f"{prefix}_tel_" if add_tel_prefix else f"{prefix}_"
 
     for name, field in container.fields.items():
         if add_tel_prefix and name == "telescopes":
             continue
 
-        if add_tel_prefix:
-            colname = f"{prefix}_tel_{name}"
-        else:
-            colname = f"{prefix}_{name}"
+        colname = f"{col_prefix}{name}"
 
         if colname not in table.colnames and field.default is not None:
-            table[colname] = field.default
+            table[colname] = _default_column_for_length(field.default, n_rows)
 
         if colname in table.colnames:
             table[colname].description = field.description
