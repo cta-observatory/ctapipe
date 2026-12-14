@@ -1,0 +1,4 @@
+Fix the transformations between ``CameraFrame`` and ``TelescopeFrame`` ignoring
+the ``telescope_pointing`` of the other frame. If both frames have a pointing and
+they differ, the transformation now goes through the ``TelescopeFrame`` of the
+camera pointing and agrees with transforming via ``AltAz`` or ``NominalFrame``.
