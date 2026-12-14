@@ -1,0 +1,3 @@
+Include CTAO product metadata in the FITS headers of optimized cuts, IRFs, and
+IRF benchmarks. Support displaying and indexing the metadata with
+``ctapipe-fileinfo``.
