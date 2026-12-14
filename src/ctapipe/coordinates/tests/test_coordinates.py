@@ -132,6 +132,49 @@ def test_cam_to_tel():
     assert camera_coord.separation_3d(camera_coord2)[0] == 0 * u.m
 
 
+def test_cam_to_tel_different_pointing():
+    """CameraFrame <-> TelescopeFrame must respect differing pointings.
+
+    Going directly must give the same result as going through AltAz.
+    """
+    from ctapipe.coordinates import CameraFrame, NominalFrame, TelescopeFrame
+
+    camera_pointing = SkyCoord(alt=70 * u.deg, az=0 * u.deg, frame=AltAz())
+    other_pointing = SkyCoord(alt=69 * u.deg, az=2 * u.deg, frame=AltAz())
+
+    camera_frame = CameraFrame(
+        focal_length=28 * u.m, telescope_pointing=camera_pointing
+    )
+    telescope_frame = TelescopeFrame(telescope_pointing=other_pointing)
+
+    camera_coord = SkyCoord(
+        x=[0.0, 0.1, -0.3] * u.m, y=[0.0, 0.2, 0.05] * u.m, frame=camera_frame
+    )
+
+    direct = camera_coord.transform_to(telescope_frame)
+    via_altaz = camera_coord.transform_to(AltAz()).transform_to(telescope_frame)
+    via_nominal = camera_coord.transform_to(NominalFrame(origin=other_pointing))
+
+    assert u.allclose(direct.fov_lon, via_altaz.fov_lon, atol=1e-9 * u.deg)
+    assert u.allclose(direct.fov_lat, via_altaz.fov_lat, atol=1e-9 * u.deg)
+    assert u.allclose(direct.fov_lon, via_nominal.fov_lon, atol=1e-9 * u.deg)
+    assert u.allclose(direct.fov_lat, via_nominal.fov_lat, atol=1e-9 * u.deg)
+
+    # the camera center is the camera pointing
+    assert direct[0].separation(camera_pointing.transform_to(telescope_frame)) < (
+        1e-9 * u.deg
+    )
+
+    # and back
+    back = direct.transform_to(camera_frame)
+    assert u.allclose(back.x, camera_coord.x, atol=1e-9 * u.m)
+    assert u.allclose(back.y, camera_coord.y, atol=1e-9 * u.m)
+
+    back_via_altaz = direct.transform_to(AltAz()).transform_to(camera_frame)
+    assert u.allclose(back.x, back_via_altaz.x, atol=1e-9 * u.m)
+    assert u.allclose(back.y, back_via_altaz.y, atol=1e-9 * u.m)
+
+
 def test_cam_to_hor():
     from ctapipe.coordinates import CameraFrame
 
