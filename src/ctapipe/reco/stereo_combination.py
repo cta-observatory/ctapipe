@@ -33,6 +33,22 @@ __all__ = [
 ]
 
 
+def _has_positive_weight(weights):
+    """
+    Check that the weights of the valid telescope events of one subarray event
+    allow computing a weighted mean, i.e. that there is at least one weight
+    and the sum of the weights is finite and positive.
+
+    Weights can all be zero, e.g. for ``containment-weighted-intensity`` if all
+    images have ``leakage_intensity_width_2 == 1``. The event is then invalid,
+    as in `StereoMeanCombiner.predict_table`.
+    """
+    if len(weights) == 0:
+        return False
+    total = np.sum(np.asarray(weights, dtype=np.float64))
+    return bool(np.isfinite(total) and total > 0)
+
+
 class StereoCombiner(Component):
     """
     Base Class for algorithms combining telescope-wise predictions to common prediction.
@@ -154,7 +170,7 @@ class StereoMeanCombiner(StereoCombiner):
                 )
                 ids.append(tel_id)
 
-        if len(values) > 0:
+        if _has_positive_weight(weights):
             weights = np.array(weights, dtype=np.float64)
             weights /= weights.max()
 
@@ -198,7 +214,7 @@ class StereoMeanCombiner(StereoCombiner):
                 )
                 ids.append(tel_id)
 
-        if len(values) > 0:
+        if _has_positive_weight(weights):
             mean = np.average(values, weights=weights)
             valid = True
         else:
@@ -229,7 +245,7 @@ class StereoMeanCombiner(StereoCombiner):
                 )
                 ids.append(tel_id)
 
-        if len(alt_values) > 0:  # by construction len(alt_values) == len(az_values)
+        if _has_positive_weight(weights):
             coord = AltAz(alt=alt_values, az=az_values)
             # https://en.wikipedia.org/wiki/Von_Mises%E2%80%93Fisher_distribution#Mean_direction
             mono_x, mono_y, mono_z = coord.cartesian.get_xyz()
