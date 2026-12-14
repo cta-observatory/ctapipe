@@ -354,3 +354,79 @@ def test_reconstructed_container_warning():
 
     with pytest.warns(CTAPipeDeprecationWarning, match="renamed"):
         _ = container.classification
+
+
+@pytest.mark.parametrize(
+    "property",
+    [
+        ReconstructionProperty.ENERGY,
+        ReconstructionProperty.PARTICLE_TYPE,
+        ReconstructionProperty.GEOMETRY,
+    ],
+)
+def test_mean_prediction_zero_weights(property):
+    """All valid telescopes having weight 0 must give an invalid result.
+
+    ``containment-weighted-intensity`` gives weight 0 to images with
+    ``leakage_intensity_width_2 == 1``. The event-wise path must not raise
+    and must agree with ``predict_table``, which marks such events invalid.
+    """
+    event = SubarrayEventContainer()
+    for tel_id in (1, 2):
+        tel_event = event.tel[tel_id]
+        tel_event.dl1 = TelescopeDL1Container()
+        tel_event.dl1.parameters = ImageParametersContainer(
+            hillas=HillasParametersContainer(
+                intensity=100.0 * tel_id, width=0.1 * u.deg, length=0.3 * u.deg
+            ),
+            leakage=LeakageContainer(intensity_width_2=1.0),
+        )
+        tel_event.dl2 = TelescopeDL2Container()
+        tel_event.dl2.energy["dummy"] = ReconstructedEnergyContainer(
+            energy=tel_id * u.TeV, is_valid=True
+        )
+        tel_event.dl2.particle_type["dummy"] = ParticleClassificationContainer(
+            prediction=0.4 * tel_id, is_valid=True
+        )
+        tel_event.dl2.geometry["dummy"] = ReconstructedGeometryContainer(
+            alt=(50 + tel_id) * u.deg, az=10 * u.deg, is_valid=True
+        )
+
+    combine = StereoMeanCombiner(
+        prefix="dummy",
+        property=property,
+        weights="containment-weighted-intensity",
+    )
+    combine(event)
+
+    result = getattr(event.dl2, str(property))["dummy"]
+    assert not result.is_valid
+    assert result.telescopes == [1, 2]
+    if property is ReconstructionProperty.ENERGY:
+        assert np.isnan(result.energy)
+    elif property is ReconstructionProperty.PARTICLE_TYPE:
+        assert np.isnan(result.prediction)
+    else:
+        assert np.isnan(result.alt)
+        assert np.isnan(result.az)
+
+    # same input through the table based path
+    table = Table(
+        {
+            "obs_id": [1, 1],
+            "event_id": [1, 1],
+            "tel_id": [1, 2],
+            "hillas_intensity": [100.0, 200.0],
+            "hillas_width": [0.1, 0.1] * u.deg,
+            "hillas_length": [0.3, 0.3] * u.deg,
+            "leakage_intensity_width_2": [1.0, 1.0],
+            "dummy_tel_energy": [1.0, 2.0] * u.TeV,
+            "dummy_tel_prediction": [0.4, 0.8],
+            "dummy_tel_alt": [51.0, 52.0] * u.deg,
+            "dummy_tel_az": [10.0, 10.0] * u.deg,
+            "dummy_tel_is_valid": [True, True],
+        }
+    )
+    with np.errstate(invalid="ignore"):
+        stereo = combine.predict_table(table)
+    assert not stereo["dummy_is_valid"][0]
