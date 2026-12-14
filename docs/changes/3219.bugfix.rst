@@ -1,0 +1,4 @@
+Fix ``StereoMeanCombiner`` raising ``ZeroDivisionError`` (geometry, particle type)
+or returning a NaN energy flagged as valid in the event-wise combination when all
+valid telescopes have weight 0, e.g. with ``containment-weighted-intensity`` and
+``leakage_intensity_width_2 == 1``. Such events are now invalid, as in ``predict_table``.
