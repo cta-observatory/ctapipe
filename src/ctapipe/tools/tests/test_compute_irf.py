@@ -1,10 +1,14 @@
 import json
 import logging
+import subprocess
+import sys
 from shutil import copyfile
 
 import pytest
 import tables
+import yaml
 from astropy.io import fits
+from astropy.table import Table
 from ctao_datamodel.models import dataproducts as dp
 
 from ctapipe.core import ToolConfigurationError, run_tool
@@ -225,6 +229,36 @@ def test_irf_tool_only_gammas(
         product = read_ctao_metadata(path)
         assert product.data.type is dp.DataType.TAILORED_IRF
         assert product.simulation.node is not None
+
+    paths = [gamma_path, dummy_cuts_file, output_path, output_benchmarks_path]
+    expected_models = [
+        read_ctao_metadata(gamma_path).model.name,
+        "ctapipe/optimized-cuts",
+        dp.DataModelName.GADF.value,
+        "ctapipe/irf-benchmarks",
+    ]
+    index_path = tmp_path / "index.fits"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "ctapipe.tools.fileinfo",
+            "--output-table",
+            str(index_path),
+            *map(str, paths),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+
+    products = yaml.safe_load(result.stdout)
+    assert [products[str(path)]["model"]["name"] for path in paths] == expected_models
+
+    index = Table.read(index_path)
+    assert list(index["PATH"]) == list(map(str, paths))
+    assert list(index["model.name"]) == expected_models
 
 
 # TODO: Add test using point-like gammas
