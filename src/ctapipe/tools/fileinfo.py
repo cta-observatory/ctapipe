@@ -1,5 +1,5 @@
 """
-Display information about ctapipe output files (DL1 or DL2)
+Display product metadata from ctapipe HDF5 and FITS output files.
 """
 
 from pathlib import Path
@@ -11,6 +11,7 @@ from astropy.table import Table
 
 from ctapipe.io.metadata import read_ctao_metadata
 from ctapipe.tools.utils import get_parser
+from ctapipe.utils import get_file_type
 
 
 def _read_file_info(filename, flat):
@@ -18,14 +19,17 @@ def _read_file_info(filename, flat):
     if not Path(filename).is_file():
         return "not a file", None
 
-    if not tables.is_hdf5_file(filename):
-        return "unknown file type", None
-
     try:
-        with tables.open_file(filename, mode="r") as infile:
-            product = read_ctao_metadata(infile)
-            flat_metadata = dm.flatten_model_instance(product)
-    except (tables.exceptions.HDF5ExtError, ValueError) as err:
+        if tables.is_hdf5_file(filename):
+            with tables.open_file(filename, mode="r") as infile:
+                product = read_ctao_metadata(infile)
+        elif get_file_type(filename) == "fits":
+            product = read_ctao_metadata(filename)
+        else:
+            return "unknown file type", None
+
+        flat_metadata = dm.flatten_model_instance(product)
+    except (tables.exceptions.HDF5ExtError, OSError, EOFError, ValueError) as err:
         return f"ERROR {err}", None
 
     display_metadata = (
@@ -57,8 +61,11 @@ def _write_index_table(files, output_path, table_format):
 
 def fileinfo(args):
     """
-    Display information about ctapipe output files (DL1 or DL2 in HDF5 format).
-    Optionally create an index table from all headers
+    Display CTAO product metadata from ctapipe output files.
+
+    Supports HDF5 files and FITS files (including gzip-compressed FITS) such as
+    optimized cuts, instrument response functions (IRFs), and IRF benchmarks.
+    Optionally create an index table from all headers.
     """
 
     files = []  # accumulated info for table output

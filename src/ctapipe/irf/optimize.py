@@ -5,6 +5,7 @@ from abc import abstractmethod
 from collections.abc import Sequence
 
 import astropy.units as u
+import ctao_datamodel.models.dataproducts as dp
 import numpy as np
 from astropy.io import fits
 from astropy.table import QTable, Table
@@ -14,6 +15,7 @@ from pyirf.cuts import calculate_percentile_cut, evaluate_binned_cut
 from ..core import Component, QualityQuery
 from ..core.traits import AstroQuantity, Float, Int, List, Path
 from ..io.dl2_tables_preprocessing import DL2EventQualityQuery
+from ..io.metadata import write_product_metadata_fits_header
 from .binning import DefaultRecoEnergyBins, ResultValidRange
 
 __all__ = [
@@ -81,8 +83,13 @@ class OptimizationResult:
         )
         return representation
 
-    def write(self, output_name: Path | str, overwrite: bool = False) -> None:
-        """Write an ``OptimizationResult`` to a file in FITS format."""
+    def write(
+        self,
+        output_name: Path | str,
+        overwrite: bool = False,
+        product: dp.Product | None = None,
+    ) -> None:
+        """Write the cuts to FITS, with optional CTAO product metadata."""
 
         cut_expr_tab = Table(
             rows=self.quality_query.quality_criteria,
@@ -117,6 +124,8 @@ class OptimizationResult:
             results.append(self.multiplicity_cuts)
 
         primary = fits.PrimaryHDU()
+        if product is not None:
+            write_product_metadata_fits_header(product, primary.header)
         hdus = [primary]
         for table in results:
             hdus.append(fits.BinTableHDU(table))

@@ -11,6 +11,7 @@ import operator
 from functools import partial
 
 import astropy.units as u
+import ctao_datamodel.models.dataproducts as dp
 import numpy as np
 from astropy.io import fits
 from astropy.table import vstack
@@ -19,6 +20,7 @@ from pyirf.io import create_rad_max_hdu
 
 from ..core import Provenance, Tool, ToolConfigurationError, traits
 from ..core.traits import AstroQuantity, Bool, Int, classes_with_traits, flag
+from ..io import metadata
 from ..io.dl2_tables_preprocessing import (
     DL2EventLoader,
     DL2EventQualityQuery,
@@ -39,8 +41,11 @@ from ..irf.irfs import (
     EnergyDispersionMakerBase,
     PSFMakerBase,
 )
+from .utils import create_irf_product_metadata
 
 __all__ = ["IrfTool"]
+
+BENCHMARK_DATAMODEL_VERSION = "1.0"
 
 
 class IrfTool(Tool):
@@ -217,6 +222,9 @@ class IrfTool(Tool):
     classes = (
         [
             DL2EventLoader,
+            metadata.Contact,
+            metadata.Curation,
+            metadata.ProductMetadata,
         ]
         + classes_with_traits(BackgroundRateMakerBase)
         + classes_with_traits(EffectiveAreaMakerBase)
@@ -252,7 +260,15 @@ class IrfTool(Tool):
         """
         self._check_config()
 
+        self.contact_info = metadata.Contact(parent=self)
+        self.curation_info = metadata.Curation(parent=self)
+        self.product_info = metadata.ProductMetadata(parent=self)
+        self.contact_info.to_model()
+        self.curation_info.to_model()
+        self.product_info.validate_meta()
+
         self.opt_result = OptimizationResult.read(self.cuts_file)
+        Provenance().add_input_file(self.cuts_file, role="Optimization Result")
 
         if (
             self.spatial_selection_applied
@@ -580,6 +596,8 @@ class IrfTool(Tool):
                 % (reduced_events[f"{particle_type}_count"], particle_type)
             )
             if particle_type == "gammas":
+                self._gamma_input_product_info = meta["input_product_info"]
+                self._is_grid_irf = meta["is_grid_irf"]
                 self.signal_is_point_like = (
                     meta["sim_info"].viewcone_max - meta["sim_info"].viewcone_min
                 ).value == 0
@@ -664,11 +682,26 @@ class IrfTool(Tool):
             b_hdus = self._make_benchmark_hdus(b_hdus)
             self.b_hdus = b_hdus
 
+    def _create_product_metadata(self, model: dp.DataModel) -> dp.Product:
+        """Create CTAO metadata for a product of the IRF computation."""
+        return create_irf_product_metadata(
+            input_product_info=self._gamma_input_product_info,
+            is_grid_irf=self._is_grid_irf,
+            model=model,
+            product_info=self.product_info,
+            curation_info=self.curation_info,
+            contact_info=self.contact_info,
+        )
+
     def finish(self):
         """
         Write the irf (and the benchmarks) to the (respective) output file(s).
         """
         self.log.info("Writing outputfile '%s'" % self.output_path)
+        product = self._create_product_metadata(
+            dp.DataModel(name=dp.DataModelName.GADF, version="0.2")
+        )
+        metadata.write_product_metadata_fits_header(product, self.hdus[0].header)
         fits.HDUList(self.hdus).writeto(
             self.output_path,
             overwrite=self.overwrite,
@@ -678,6 +711,12 @@ class IrfTool(Tool):
             self.log.info(
                 "Writing benchmark file to '%s'" % self.benchmarks_output_path
             )
+            product = self._create_product_metadata(
+                dp.DataModel(
+                    name="ctapipe/irf-benchmarks", version=BENCHMARK_DATAMODEL_VERSION
+                )
+            )
+            metadata.write_product_metadata_fits_header(product, self.b_hdus[0].header)
             fits.HDUList(self.b_hdus).writeto(
                 self.benchmarks_output_path,
                 overwrite=self.overwrite,

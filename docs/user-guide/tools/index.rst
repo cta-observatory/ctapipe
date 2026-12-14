@@ -35,7 +35,8 @@ Data Processing Tools
 File Management Tools:
 ======================
 * `ctapipe-merge <ctapipe.tools.merge.MergeTool>`:   Merge multiple ctapipe HDF5 files into one
-* ``ctapipe-fileinfo``:  Display information about ctapipe HDF5 output files
+* ``ctapipe-fileinfo``:  Display product metadata from ctapipe HDF5 and FITS output files,
+  including optimized cuts, IRFs, and IRF benchmarks.
 
 Other Tools
 ===========

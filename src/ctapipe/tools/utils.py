@@ -9,14 +9,17 @@ from importlib.metadata import distribution
 from importlib.util import find_spec
 from pathlib import Path
 
+import ctao_datamodel.models.dataproducts as dp
 import numpy as np
 from astropy.table import vstack
+from astropy.time import Time
 
 from ctapipe.reco import DispReconstructor
 
+from ..core import Provenance
 from ..exceptions import TooFewEvents
 from ..instrument import TelescopeDescription
-from ..io import TableLoader
+from ..io import TableLoader, metadata
 from ..reco.preprocessing import check_valid_rows
 from ..reco.sklearn import SKLearnReconstructor
 
@@ -80,6 +83,38 @@ def get_all_descriptions():
             descriptions[name] = "[no documentation. Please add a docstring]"
 
     return descriptions
+
+
+def create_irf_product_metadata(
+    *,
+    input_product_info: dp.Product,
+    is_grid_irf: bool,
+    model: dp.DataModel,
+    product_info: metadata.ProductMetadata,
+    curation_info: metadata.Curation,
+    contact_info: metadata.Contact,
+) -> dp.Product:
+    """Create CTAO metadata for an IRF, its benchmarks, or its optimized cuts."""
+    return product_info.to_model(
+        creation_time=Time.now(),
+        data=dp.ProductType(
+            level=dp.DataLevel.DL3,
+            division=dp.DataDivision.SERVICE,
+            association=dp.DataAssociation.SUBARRAY,
+            type=dp.DataType.GRID_IRF if is_grid_irf else dp.DataType.TAILORED_IRF,
+        ),
+        instance=dp.InstanceIdentifier(
+            facility_name=input_product_info.instance.facility_name,
+            site_id=input_product_info.instance.site_id,
+            obs_id=None,
+            sublevel_id=None,
+        ),
+        curation=curation_info.to_model(),
+        model=model,
+        contact=contact_info.to_model(),
+        activity=metadata.activity_from_provenance(Provenance().current_activity),
+        simulation=input_product_info.simulation,
+    )
 
 
 def _add_optional_columns(table, columns, optional_columns):

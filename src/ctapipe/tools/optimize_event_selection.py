@@ -1,15 +1,19 @@
 """Tool to generate selections for IRFs production"""
 
 import astropy.units as u
+import ctao_datamodel.models.dataproducts as dp
 from astropy.table import vstack
 
 from ..core import Provenance, Tool, traits
 from ..core.traits import AstroQuantity, Int, classes_with_traits
-from ..io import DL2EventLoader
+from ..io import DL2EventLoader, metadata
 from ..irf import Spectra
 from ..irf.optimize import CutOptimizerBase
+from .utils import create_irf_product_metadata
 
 __all__ = ["EventSelectionOptimizer"]
+
+CUTS_DATAMODEL_VERSION = "1.0"
 
 
 class EventSelectionOptimizer(Tool):
@@ -103,12 +107,24 @@ class EventSelectionOptimizer(Tool):
         "chunk_size": "EventSelectionOptimizer.chunk_size",
     }
 
-    classes = [DL2EventLoader] + classes_with_traits(CutOptimizerBase)
+    classes = [
+        DL2EventLoader,
+        metadata.Contact,
+        metadata.Curation,
+        metadata.ProductMetadata,
+    ] + classes_with_traits(CutOptimizerBase)
 
     def setup(self):
         """
         Initialize components from config.
         """
+        self.contact_info = metadata.Contact(parent=self)
+        self.curation_info = metadata.Curation(parent=self)
+        self.product_info = metadata.ProductMetadata(parent=self)
+        self.contact_info.to_model()
+        self.curation_info.to_model()
+        self.product_info.validate_meta()
+
         self.optimizer = CutOptimizerBase.from_name(
             self.optimization_algorithm, parent=self
         )
@@ -169,6 +185,8 @@ class EventSelectionOptimizer(Tool):
             if particle_type == "gammas":
                 self.sim_info = meta["sim_info"]
                 self.gamma_spectrum = meta["spectrum"]
+                self._gamma_input_product_info = meta["input_product_info"]
+                self._is_grid_irf = meta["is_grid_irf"]
 
             self.log.info("Using %8d %s", count, particle_type)
 
@@ -219,8 +237,18 @@ class EventSelectionOptimizer(Tool):
         Write optimized cuts to the output file.
         """
         self.log.info("Writing results to %s" % self.output_path)
+        product = create_irf_product_metadata(
+            input_product_info=self._gamma_input_product_info,
+            is_grid_irf=self._is_grid_irf,
+            model=dp.DataModel(
+                name="ctapipe/optimized-cuts", version=CUTS_DATAMODEL_VERSION
+            ),
+            product_info=self.product_info,
+            curation_info=self.curation_info,
+            contact_info=self.contact_info,
+        )
+        self.result.write(self.output_path, overwrite=self.overwrite, product=product)
         Provenance().add_output_file(self.output_path, role="Optimization Result")
-        self.result.write(self.output_path, self.overwrite)
 
 
 def main():
