@@ -41,6 +41,26 @@ ENGINEERING_2M_TO_CAMERA_MATRIX = CAMERA_TO_ENGINEERING_2M_MATRIX.T
 ZERO_OFFSET = CartesianRepresentation(0, 0, 0, unit=u.m)
 
 
+def _same_pointing_direction(pointing1, pointing2):
+    """
+    Check if two telescope pointings describe the same direction.
+
+    If one of them is not given, the transformation cannot account for
+    a difference, so they are treated as the same.
+    """
+    if pointing1 is None or pointing2 is None or pointing1 is pointing2:
+        return True
+
+    def equal(a, b):
+        a = a.to_value(u.rad)
+        b = b.to_value(u.rad)
+        return np.all((a == b) | (np.isnan(a) & np.isnan(b)))
+
+    return bool(
+        equal(pointing1.alt, pointing2.alt) and equal(pointing1.az, pointing2.az)
+    )
+
+
 class CameraFrame(BaseCoordinateFrame):
     """
     Camera coordinate frame.
@@ -157,6 +177,22 @@ def camera_to_telescope(camera_coord, telescope_frame):
 
     representation = UnitSphericalRepresentation(lat=fov_lat, lon=fov_lon)
 
+    # the coordinates computed above are relative to the pointing of the camera,
+    # if the requested telescope frame has a different pointing, go through
+    # the telescope frame of the camera pointing.
+    camera_pointing = camera_coord.telescope_pointing
+    if not _same_pointing_direction(
+        camera_pointing, telescope_frame.telescope_pointing
+    ):
+        camera_telescope_frame = TelescopeFrame(
+            telescope_pointing=camera_pointing,
+            obstime=camera_coord.obstime,
+            location=camera_coord.location,
+        )
+        return camera_telescope_frame.realize_frame(representation).transform_to(
+            telescope_frame
+        )
+
     return telescope_frame.realize_frame(representation)
 
 
@@ -167,6 +203,21 @@ def telescope_to_camera(telescope_coord, camera_frame):
 
     Is called when a SkyCoord is transformed from TelescopeFrame into CameraFrame
     """
+    # the camera coordinates are relative to the pointing of the camera,
+    # if the telescope frame has a different pointing, first go to the
+    # telescope frame of the camera pointing.
+    camera_pointing = camera_frame.telescope_pointing
+    if not _same_pointing_direction(
+        telescope_coord.telescope_pointing, camera_pointing
+    ):
+        telescope_coord = telescope_coord.transform_to(
+            TelescopeFrame(
+                telescope_pointing=camera_pointing,
+                obstime=camera_frame.obstime,
+                location=camera_frame.location,
+            )
+        )
+
     x_pos = telescope_coord.fov_lat
     y_pos = telescope_coord.fov_lon
     # reverse the rotation applied to get to this system
