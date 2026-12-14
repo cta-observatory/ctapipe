@@ -15,7 +15,6 @@ import ctao_datamodel.models.dataproducts as dp
 import numpy as np
 from astropy.io import fits
 from astropy.table import vstack
-from astropy.time import Time
 from pyirf.cuts import evaluate_binned_cut
 from pyirf.io import create_rad_max_hdu
 
@@ -42,6 +41,7 @@ from ..irf.irfs import (
     EnergyDispersionMakerBase,
     PSFMakerBase,
 )
+from .utils import create_irf_product_metadata
 
 __all__ = ["IrfTool"]
 
@@ -684,28 +684,13 @@ class IrfTool(Tool):
 
     def _create_product_metadata(self, model: dp.DataModel) -> dp.Product:
         """Create CTAO metadata for a product of the IRF computation."""
-        input_product_info = self._gamma_input_product_info
-        return self.product_info.to_model(
-            creation_time=Time.now(),
-            data=dp.ProductType(
-                level=dp.DataLevel.DL3,
-                division=dp.DataDivision.SERVICE,
-                association=dp.DataAssociation.SUBARRAY,
-                type=dp.DataType.GRID_IRF
-                if self._is_grid_irf
-                else dp.DataType.TAILORED_IRF,
-            ),
-            instance=dp.InstanceIdentifier(
-                facility_name=input_product_info.instance.facility_name,
-                site_id=input_product_info.instance.site_id,
-                obs_id=None,
-                sublevel_id=None,
-            ),
-            curation=self.curation_info.to_model(),
+        return create_irf_product_metadata(
+            input_product_info=self._gamma_input_product_info,
+            is_grid_irf=self._is_grid_irf,
             model=model,
-            contact=self.contact_info.to_model(),
-            activity=metadata.activity_from_provenance(Provenance().current_activity),
-            simulation=input_product_info.simulation,
+            product_info=self.product_info,
+            curation_info=self.curation_info,
+            contact_info=self.contact_info,
         )
 
     def finish(self):

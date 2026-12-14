@@ -3,13 +3,13 @@
 import astropy.units as u
 import ctao_datamodel.models.dataproducts as dp
 from astropy.table import vstack
-from astropy.time import Time
 
 from ..core import Provenance, Tool, traits
 from ..core.traits import AstroQuantity, Int, classes_with_traits
 from ..io import DL2EventLoader, metadata
 from ..irf import Spectra
 from ..irf.optimize import CutOptimizerBase
+from .utils import create_irf_product_metadata
 
 __all__ = ["EventSelectionOptimizer"]
 
@@ -232,40 +232,21 @@ class EventSelectionOptimizer(Tool):
             clf_prefix=self.event_loaders["gammas"].epp.gammaness_classifier,
         )
 
-    def _create_product_metadata(self) -> dp.Product:
-        """Create CTAO metadata for the optimized event selection."""
-        input_product_info = self._gamma_input_product_info
-        return self.product_info.to_model(
-            creation_time=Time.now(),
-            data=dp.ProductType(
-                level=dp.DataLevel.DL3,
-                division=dp.DataDivision.SERVICE,
-                association=dp.DataAssociation.SUBARRAY,
-                type=dp.DataType.GRID_IRF
-                if self._is_grid_irf
-                else dp.DataType.TAILORED_IRF,
-            ),
-            instance=dp.InstanceIdentifier(
-                facility_name=input_product_info.instance.facility_name,
-                site_id=input_product_info.instance.site_id,
-                obs_id=None,
-                sublevel_id=None,
-            ),
-            curation=self.curation_info.to_model(),
-            model=dp.DataModel(
-                name="ctapipe/optimized-cuts", version=CUTS_DATAMODEL_VERSION
-            ),
-            contact=self.contact_info.to_model(),
-            activity=metadata.activity_from_provenance(Provenance().current_activity),
-            simulation=input_product_info.simulation,
-        )
-
     def finish(self):
         """
         Write optimized cuts to the output file.
         """
         self.log.info("Writing results to %s" % self.output_path)
-        product = self._create_product_metadata()
+        product = create_irf_product_metadata(
+            input_product_info=self._gamma_input_product_info,
+            is_grid_irf=self._is_grid_irf,
+            model=dp.DataModel(
+                name="ctapipe/optimized-cuts", version=CUTS_DATAMODEL_VERSION
+            ),
+            product_info=self.product_info,
+            curation_info=self.curation_info,
+            contact_info=self.contact_info,
+        )
         self.result.write(self.output_path, overwrite=self.overwrite, product=product)
         Provenance().add_output_file(self.output_path, role="Optimization Result")
 
