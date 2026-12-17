@@ -648,6 +648,17 @@ class GenerateNoisePaddingConfigTool(Tool):
             self.calculate_pixel_charge_sim(self.reference_simulation_file)
         )
 
+        # check that the pixel charge for all telescopes has been computed
+        for tel_id in self.tel_id_list:
+            if tel_id not in self.sim_pixel_charge:
+                raise KeyError(
+                    f"No pixel charges extracted for tel_id={tel_id} from {self.reference_simulation_file}"
+                )
+            if tel_id not in self.nsb_only_pixel_charge:
+                raise KeyError(
+                    f"No pixel charges extracted for tel_id={tel_id} from {self.nsb_file}"
+                )
+
         # estimate the NSB range from median variance
         if self.nsb_range is not None:
             nsb_grid = np.arange(self.nsb_range[0], self.nsb_range[1] + 1)
