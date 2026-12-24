@@ -1,0 +1,1 @@
+Avoid an extra ``SizeChunking`` statistics window when the last full window already contains the final input row.

@@ -189,15 +189,18 @@ class SizeChunking(BaseChunking):
         main_chunk_indices = main_chunk_indices[
             main_chunk_indices + self.chunk_size <= len(table)
         ]
-        last_chunk_start = main_chunk_indices[-1] + step
 
         # Generate chunks for each main chunk start index
         for start_idx in main_chunk_indices:
             end_idx = start_idx + self.chunk_size
             yield table[start_idx:end_idx]
 
-        # Handle final chunk according to policy
-        final_chunk = self._generate_final_chunk(table, last_chunk_start)
+        # A full window can already cover the last row when windows overlap.
+        last_full_start = main_chunk_indices[-1]
+        if last_full_start + self.chunk_size == len(table):
+            return
+
+        final_chunk = self._generate_final_chunk(table, last_full_start + step)
         if final_chunk is not None:
             yield final_chunk
 
