@@ -1,0 +1,1 @@
+Fixed ``IndexFinder`` returning the last index instead of the first one for duplicated values.
