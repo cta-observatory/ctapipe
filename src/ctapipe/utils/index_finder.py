@@ -24,7 +24,10 @@ class IndexFinder:
         if len(np.unique(values)) != len(values):
             warnings.warn("Duplicated values in IndexFinder")
 
-        self.numindexes = dict((val, n) for n, val in enumerate(values))
+        self.numindexes = {}
+        for n, val in enumerate(values):
+            # keep the first index of duplicated values, as documented
+            self.numindexes.setdefault(val, n)
         self.nums = sorted(self.numindexes)
 
     def _rank(self, target):

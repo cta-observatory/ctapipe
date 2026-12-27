@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from ctapipe.utils import IndexFinder
 
@@ -21,3 +22,13 @@ def test_unsorted():
     finder = IndexFinder(values)
     assert finder.closest(8) == 3
     assert finder.closest(-10) == 5
+
+
+def test_duplicates_return_first_index():
+    values = [1, 2, 2, 3, 3, 3]
+    with pytest.warns(UserWarning, match="Duplicated values"):
+        finder = IndexFinder(values)
+    assert finder.closest(2) == 1
+    assert finder.closest(2.1) == 1
+    assert finder.closest(3) == 3
+    assert finder.closest(10) == 3
