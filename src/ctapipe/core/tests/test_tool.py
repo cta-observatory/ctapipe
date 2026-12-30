@@ -66,6 +66,20 @@ def test_provenance_dir():
     )
 
 
+def test_provenance_log_is_valid_json(tmp_path, provenance):
+    """Running tools several times must append to a single JSON list"""
+
+    class MyTool(Tool):
+        name = "my-tool"
+
+    log = tmp_path / "test.provenance.log"
+    for n_runs in range(1, 4):
+        run_tool(MyTool(), [f"--provenance-log={log}"], cwd=tmp_path)
+        activities = json.loads(log.read_text())
+        assert len(activities) == n_runs
+        provenance.clear()
+
+
 def test_provenance_log_help(tmpdir):
     """check that the tool does not write a provenance log if only the help was run"""
     from ctapipe.core.tool import run_tool
