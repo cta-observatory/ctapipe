@@ -495,8 +495,18 @@ class Tool(Application):
             "PROVENANCE: 'Details about provenance is found in %s'", self.provenance_log
         )
         self.provenance_log.parent.mkdir(parents=True, exist_ok=True)
+        new = Provenance().as_json(indent=3)
+        # Add the new activities to the list already in the file, so that the
+        # file stays a single valid JSON document.
         with open(self.provenance_log, mode="a+") as provlog:
-            provlog.write(Provenance().as_json(indent=3))
+            provlog.seek(0)
+            old = provlog.read().rstrip()
+            if old.endswith("]"):
+                old = old.removesuffix("]").rstrip()
+                separator = "" if old.endswith("[") else ","
+                new = old + separator + new.removeprefix("[")
+                provlog.truncate(0)
+            provlog.write(new)
 
     @property
     def version_string(self):

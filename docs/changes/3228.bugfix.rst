@@ -1,0 +1,2 @@
+Keep the provenance log a single valid JSON list when tools are run more than
+once with the same log file.
